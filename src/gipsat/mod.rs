@@ -60,7 +60,16 @@ pub struct DagCnfSolver {
     constraint: Vec<LitVec>,
 
     statistic: SolverStatistic,
+
+    /// Compact 1-byte per-variable state kept in sync with `value` and `domain` for fast
+    /// L1-resident checks inside `propagate_domain`:
+    /// - bit 2 (`VAR_STATE_OUT_OF_DOMAIN` = 4): 0 when in `domain`, 4 when out of `domain`
+    /// - bits 0..1: 0 = pos-lit TRUE, 1 = pos-lit FALSE, 3 (`VAR_STATE_NONE`) = unassigned
+    var_state: Gvec<u8>,
 }
+
+pub(super) const VAR_STATE_NONE: u8 = 3;
+pub(super) const VAR_STATE_OUT_OF_DOMAIN: u8 = 4;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -103,6 +112,12 @@ impl DagCnfSolver {
             rng: SmallRng::seed_from_u64(0),
             cfg: Default::default(),
             mark: Default::default(),
+            var_state: {
+                let mut vs = Gvec::new();
+                // Var::CONST is always TRUE (0) and in domain (0).
+                vs.push(0u8);
+                vs
+            },
         };
         while solver.num_var() < solver.dc.num_var() {
             solver.new_var();
@@ -161,11 +176,26 @@ impl DagCnfSolver {
         self.eqc.add_eq(x, y);
     }
 
+    #[inline]
+    pub(super) fn set_var_value(&mut self, lit: Lit) {
+        self.value.set(lit);
+        let v = usize::from(lit.var());
+        self.var_state[v] =
+            (self.var_state[v] & VAR_STATE_OUT_OF_DOMAIN) | ((u32::from(lit) & 1) as u8);
+    }
+
+    #[inline]
+    pub(super) fn clear_var_value(&mut self, var: Var) {
+        self.value.set_none(var);
+        let v = usize::from(var);
+        self.var_state[v] = (self.var_state[v] & VAR_STATE_OUT_OF_DOMAIN) | VAR_STATE_NONE;
+    }
+
     fn reset(&mut self) {
         self.backtrack(0, false);
         self.clean_temporary();
         self.prepared_vsids = false;
-        self.domain.reset();
+        self.domain.reset(&mut self.var_state);
         assert!(!self.temporary_domain);
     }
 
@@ -191,9 +221,11 @@ impl DagCnfSolver {
         }
 
         if !self.temporary_domain {
-            self.domain.enable_local(domain, &self.dc, &self.value);
+            self.domain
+                .enable_local(domain, &self.dc, &self.value, &mut self.var_state);
             assert!(!self.domain.has(self.constrain_act));
-            self.domain.insert(self.constrain_act);
+            self.domain
+                .insert_with_state(self.constrain_act, &mut self.var_state);
             if bucket {
                 self.vsids.enable_bucket = true;
                 self.vsids.bucket.clear();
@@ -280,7 +312,8 @@ impl DagCnfSolver {
         assump: impl Iterator<Item = &'a Lit>,
     ) {
         self.reset();
-        self.domain.enable_local(domain, &self.dc, &self.value);
+        self.domain
+            .enable_local(domain, &self.dc, &self.value, &mut self.var_state);
         self.new_level();
         for a in assump {
             if let Lbool::FALSE = self.value.v(*a) {
@@ -359,6 +392,11 @@ impl Satif for DagCnfSolver {
         self.unsat_core.extend_to(var);
         self.domain.extend_to(var);
         self.mark.extend_to(var);
+        let target = usize::from(var) + 1;
+        while self.var_state.len() < target {
+            self.var_state
+                .push(VAR_STATE_OUT_OF_DOMAIN | VAR_STATE_NONE);
+        }
         self.constrain_act = var;
         v
     }

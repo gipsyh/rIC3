@@ -14,7 +14,7 @@ impl DagCnfSolver {
     #[inline]
     pub fn assign(&mut self, lit: Lit, reason: CRef) {
         self.trail.push(lit);
-        self.value.set(lit);
+        self.set_var_value(lit);
         self.reason[lit] = reason;
         self.level[lit] = self.highest_level() as u32;
     }
@@ -31,7 +31,7 @@ impl DagCnfSolver {
         }
         while self.trail.len() as u32 > self.pos_in_trail[level] {
             let bt = self.trail.pop().unwrap();
-            self.value.set_none(bt.var());
+            self.clear_var_value(bt.var());
             if vsids {
                 self.vsids.push(bt.var());
             }

@@ -1,5 +1,6 @@
-use super::DagCnfSolver;
+use super::{DagCnfSolver, VAR_STATE_OUT_OF_DOMAIN};
 use derive_more::{Deref, DerefMut};
+use giputils::gvec::Gvec;
 use logicrs::{DagCnf, Lit, Var, VarAssign, VarSet};
 
 #[derive(Clone, Deref, DerefMut)]
@@ -22,10 +23,19 @@ impl Domain {
     }
 
     #[inline]
-    pub fn reset(&mut self) {
+    pub fn insert_with_state(&mut self, var: Var, var_state: &mut Gvec<u8>) {
+        if !self.domain.has(var) {
+            self.domain.insert(var);
+            var_state[usize::from(var)] &= !VAR_STATE_OUT_OF_DOMAIN;
+        }
+    }
+
+    #[inline]
+    pub fn reset(&mut self, var_state: &mut Gvec<u8>) {
         while self.domain.len() > self.fixed {
             let v = self.domain.set.pop().unwrap();
             self.domain.has[v] = false;
+            var_state[usize::from(v)] |= VAR_STATE_OUT_OF_DOMAIN;
         }
     }
 
@@ -34,11 +44,12 @@ impl Domain {
         domain: impl Iterator<Item = Var>,
         dc: &DagCnf,
         _value: &VarAssign,
+        var_state: &mut Gvec<u8>,
     ) {
-        self.reset();
+        self.reset(var_state);
         for r in domain {
             // if value.v(r.lit()).is_none() {
-            self.domain.insert(r);
+            self.insert_with_state(r, var_state);
             // }
         }
         let mut now = self.fixed;
@@ -47,7 +58,7 @@ impl Domain {
             now += 1;
             for d in dc.dep(v).iter() {
                 // if value.v(d.lit()).is_none() {
-                self.domain.insert(*d);
+                self.insert_with_state(*d, var_state);
                 // }
             }
         }
@@ -71,15 +82,15 @@ impl DagCnfSolver {
         if !self.value.v(var.lit()).is_none() {
             return;
         }
-        self.domain.reset();
-        self.domain.domain.insert(var);
+        self.domain.reset(&mut self.var_state);
+        self.domain.insert_with_state(var, &mut self.var_state);
         if deps {
             let mut queue = self.dc.dep(var).to_vec();
             while let Some(d) = queue.pop() {
                 if self.domain.has(d) {
                     continue;
                 }
-                self.domain.domain.insert(d);
+                self.domain.insert_with_state(d, &mut self.var_state);
                 for dd in self.dc.dep(d).iter() {
                     queue.push(*dd);
                 }
@@ -96,10 +107,15 @@ impl DagCnfSolver {
     pub fn set_domain(&mut self, domain: impl IntoIterator<Item = Lit>) {
         self.reset();
         self.temporary_domain = true;
-        self.domain
-            .enable_local(domain.into_iter().map(|l| l.var()), &self.dc, &self.value);
+        self.domain.enable_local(
+            domain.into_iter().map(|l| l.var()),
+            &self.dc,
+            &self.value,
+            &mut self.var_state,
+        );
         assert!(!self.domain.has(self.constrain_act));
-        self.domain.insert(self.constrain_act);
+        self.domain
+            .insert_with_state(self.constrain_act, &mut self.var_state);
         self.vsids.enable_bucket = true;
         self.vsids.bucket.clear();
         self.push_to_vsids();
@@ -121,6 +137,7 @@ impl DagCnfSolver {
             } else {
                 self.domain.domain.swap(now, self.domain.fixed - 1);
                 self.domain.domain.remove(self.domain.fixed - 1);
+                self.var_state[usize::from(d)] |= VAR_STATE_OUT_OF_DOMAIN;
                 self.domain.fixed -= 1;
             }
         }

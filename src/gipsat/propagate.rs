@@ -49,6 +49,28 @@ impl Watchers {
     }
 }
 
+/// Returns `true` iff `lit` is TRUE or its variable is outside the current domain.
+///
+/// Encoding in `var_state[var]` (after XORing with `u32::from(lit) & 1`):
+/// - `0`: TRUE and in domain (`0u8.wrapping_sub(1) == 255 > 2` -> skip)
+/// - `1`: FALSE and in domain (`0 <= 2` -> keep)
+/// - `2` or `3`: NONE and in domain (`1..=2 <= 2` -> keep)
+/// - `4..=7`: out of domain (`3..=6 > 2` -> skip)
+#[inline(always)]
+unsafe fn state_skip_blocker(state_ptr: *const u8, lit: Lit) -> bool {
+    let raw = u32::from(lit);
+    let s = unsafe { *state_ptr.add((raw >> 1) as usize) } ^ ((raw & 1) as u8);
+    s.wrapping_sub(1) > 2
+}
+
+/// Returns `true` iff `lit` is assigned FALSE (regardless of domain membership).
+#[inline(always)]
+unsafe fn state_is_false(state_ptr: *const u8, lit: Lit) -> bool {
+    let raw = u32::from(lit);
+    let s = unsafe { *state_ptr.add((raw >> 1) as usize) } ^ ((raw & 1) as u8);
+    (s & 3) == 1
+}
+
 impl DagCnfSolver {
     #[inline]
     fn propagate_full(&mut self) -> CRef {
@@ -112,53 +134,62 @@ impl DagCnfSolver {
 
     #[inline]
     fn propagate_domain(&mut self) -> CRef {
+        let state_ptr = self.var_state.as_ptr();
         while self.propagated < self.trail.len() as u32 {
             let p = self.trail[self.propagated];
             self.propagated += 1;
+            let not_p = !p;
             let mut w = 0;
             let wtrs_p_vec = &mut self.watchers.wtrs[p] as *mut Gvec<Watcher>;
             let wtrs_p_dat = unsafe { (*wtrs_p_vec).as_mut_ptr() };
             let mut wtrs_p_len = unsafe { (*wtrs_p_vec).len() };
             'next_cls: while w < wtrs_p_len {
-                let blocker = unsafe { (*wtrs_p_dat.add(w)).blocker };
-                let v = self.value.v(blocker);
-                if v == Lbool::TRUE || !self.domain.has(blocker.var()) {
+                let watcher = unsafe { *wtrs_p_dat.add(w) };
+                if unsafe { state_skip_blocker(state_ptr, watcher.blocker) } {
                     w += 1;
                     continue;
                 }
-                let cid = unsafe { (*wtrs_p_dat.add(w)).clause };
+                let cid = watcher.clause;
                 let mut cref = self.cdb.get(cid);
-                if cref[0] == !p {
-                    cref.swap(0, 1);
-                }
-                let cref0 = cref[0];
-                if cref0 != blocker {
-                    let v = self.value.v(cref0);
-                    if v == Lbool::TRUE || !self.domain.has(cref0.var()) {
-                        unsafe {
-                            (*wtrs_p_dat.add(w)).blocker = cref0;
-                        }
-                        w += 1;
-                        continue;
+                let c0 = cref[0];
+                let c1 = cref[1];
+                let (cref0, swapped) = if c0 == not_p { (c1, true) } else { (c0, false) };
+                if cref0 != watcher.blocker && unsafe { state_skip_blocker(state_ptr, cref0) } {
+                    if swapped {
+                        cref.set_lit(0, cref0);
+                        cref.set_lit(1, not_p);
                     }
+                    unsafe {
+                        (*wtrs_p_dat.add(w)).blocker = cref0;
+                    }
+                    w += 1;
+                    continue;
                 }
                 let cref_len = cref.len();
                 for i in 2..cref_len {
                     let lit = cref[i];
-                    if !self.value.v(lit).is_false() {
-                        cref.swap(1, i);
+                    if !unsafe { state_is_false(state_ptr, lit) } {
+                        if swapped {
+                            cref.set_lit(0, cref0);
+                        }
+                        cref.set_lit(1, lit);
+                        cref.set_lit(i, not_p);
                         wtrs_p_len -= 1;
                         unsafe {
                             *wtrs_p_dat.add(w) = *wtrs_p_dat.add(wtrs_p_len);
                         }
-                        self.watchers.wtrs[!cref[1]].push(Watcher::new(cid, cref0));
+                        self.watchers.wtrs[!lit].push(Watcher::new(cid, cref0));
                         continue 'next_cls;
                     }
+                }
+                if swapped {
+                    cref.set_lit(0, cref0);
+                    cref.set_lit(1, not_p);
                 }
                 unsafe {
                     (*wtrs_p_dat.add(w)).blocker = cref0;
                 }
-                if self.value.v(cref0).is_false() {
+                if unsafe { state_is_false(state_ptr, cref0) } {
                     unsafe {
                         (*wtrs_p_vec).set_len(wtrs_p_len);
                     }
@@ -193,7 +224,7 @@ impl DagCnfSolver {
             Lbool::FALSE => !l,
             _ => return true,
         };
-        self.value.set_none(var);
+        self.clear_var_value(var);
         let mut w = 0;
         'next_cls: while w < self.watchers.wtrs[!l].len() {
             let watchers = &mut self.watchers.wtrs[!l];
@@ -220,7 +251,7 @@ impl DagCnfSolver {
                     continue 'next_cls;
                 }
             }
-            self.value.set(l);
+            self.set_var_value(l);
             return false;
         }
         true

@@ -44,6 +44,13 @@ impl Clause {
     }
 
     #[inline]
+    pub fn set_lit(&mut self, index: usize, lit: Lit) {
+        unsafe {
+            (*self.data.add(index + 1)).lit = lit;
+        }
+    }
+
+    #[inline]
     pub fn is_trans(&self) -> bool {
         unsafe { (*self.data).header.trans() }
     }
@@ -354,7 +361,7 @@ impl DagCnfSolver {
         }
         if !self.value.v(self.constrain_act.lit()).is_none() {
             self.trail.retain(|l| l.var() != self.constrain_act);
-            self.value.set_none(self.constrain_act);
+            self.clear_var_value(self.constrain_act);
         }
     }
 
