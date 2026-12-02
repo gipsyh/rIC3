@@ -158,7 +158,9 @@ pub fn portfolio_main(chk: CheckConfig, cfg: PortfolioConfig) -> anyhow::Result<
     let (ts, symbols) = frontend.ts();
     info!("origin ts has {}", ts.statistic());
     let mut engine = Portfolio::new(ts, symbols, chk.cert.is_some(), cfg)?;
-    if let Some(tui) = UiRenderer::new("Portfolio") {
+    if chk.ui
+        && let Some(tui) = UiRenderer::new("Portfolio")
+    {
         engine.set_ui(tui);
     }
     // Do not register the ctrlc interrupt handler here: it spawns a background
@@ -169,7 +171,9 @@ pub fn portfolio_main(chk: CheckConfig, cfg: PortfolioConfig) -> anyhow::Result<
     // if interrupt.is_interrupted() {
     //     exit(130);
     // }
-    if let Some(cert_path) = &chk.cert {
+    if let Some(cert_path) = &chk.cert
+        && res.iter().all(|result| !result.is_unknown())
+    {
         let cert = engine.certificate(res[0]);
         let cert = frontend.bl_certificate(cert);
         fs::write(cert_path, format!("{cert}")).unwrap();
@@ -177,7 +181,7 @@ pub fn portfolio_main(chk: CheckConfig, cfg: PortfolioConfig) -> anyhow::Result<
     for result in res.iter().copied() {
         report_res(&chk, result);
     }
-    if chk.certify {
+    if chk.certify && res.iter().all(|result| !result.is_unknown()) {
         assert!(certificate_check(&chk.model, chk.cert.as_ref().unwrap()));
     }
     Ok(())

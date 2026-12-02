@@ -9,7 +9,8 @@ use crate::transys::Transys;
 use crate::transys::certify::{BlCex, BlProof, Restore};
 use crate::ui::UiRenderer;
 use crate::utils::{
-    CertIpcRx, CertIpcTx, EngineCtrl, LemmaIpcRx, StateIpcTx, install_interrupt_handler,
+    CertIpcRx, CertIpcTx, EngineCtrl, LemmaIpcRx, LemmaIpcTx, StateIpcRx, StateIpcTx,
+    install_interrupt_handler,
 };
 use crate::{BlEngine, Engine, McBlCertificate, McResult, MpMcResult, create_bl_engine};
 use anyhow::Context;
@@ -18,14 +19,12 @@ use derive_more::{Deref, DerefMut};
 use giputils::TerminateCtrl;
 use giputils::hash::GHashMap;
 use giputils::logger::with_log_level;
-use ipc_channel::ipc;
-use ipc_channel::{
-    TrySelectError,
-    ipc::{IpcReceiverSet, IpcSelectionResult},
-};
+use ipc_channel::TrySelectError;
+use ipc_channel::ipc::{self, IpcOneShotServer, IpcReceiverSet, IpcSelectionResult, IpcSender};
 use log::{LevelFilter, info, set_max_level};
 use logicrs::VarSymbols;
 use nix::errno::Errno;
+#[cfg(not(target_os = "macos"))]
 use nix::sys::resource::{Resource, getrlimit, setrlimit};
 use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
 use nix::unistd::Pid;
@@ -85,11 +84,22 @@ pub struct Portfolio {
     stid_to_wid: GHashMap<u64, usize>,
 }
 
+type WorkerHandshake = (
+    StateIpcRx,
+    Option<CertIpcRx>,
+    Option<(LemmaIpcRx, LemmaIpcTx)>,
+);
+
+struct WorkerChannels {
+    state_tx: StateIpcTx,
+    cert_tx: Option<CertIpcTx>,
+    lemma_io: Option<(LemmaIpcTx, LemmaIpcRx)>,
+}
+
 struct Worker {
     name: String,
     cfg: EngineConfig,
     args: String,
-    cert_tx: Option<CertIpcTx>,
     cert_rx: Option<CertIpcRx>,
     state: McResult,
 }
@@ -101,8 +111,7 @@ impl Worker {
         ots: &Transys,
         rst: &Restore,
         sym: &VarSymbols,
-        tracer: StateIpcTx,
-        extractor: Option<LemmaIpcRx>,
+        channels: WorkerChannels,
     ) -> ! {
         set_max_level(LevelFilter::Warn);
         // We are already in the forked child, so take ownership of the inherited
@@ -110,10 +119,13 @@ impl Worker {
         let ts = unsafe { std::ptr::read(ts) };
         let sym = unsafe { std::ptr::read(sym) };
         let mut engine = create_bl_engine(self.cfg.clone(), ts, sym);
-        engine.add_tracer(Box::new(tracer));
-        extractor.map(|e| engine.set_extractor(Box::new(e)));
+        engine.add_tracer(Box::new(channels.state_tx));
+        if let Some((lemma_tx, lemma_rx)) = channels.lemma_io {
+            engine.add_tracer(Box::new(lemma_tx));
+            engine.set_extractor(Box::new(lemma_rx));
+        }
         let res = engine.check()[0];
-        if let Some(cert_tx) = self.cert_tx.as_ref() {
+        if let Some(cert_tx) = channels.cert_tx.as_ref() {
             let certificate = match res {
                 McResult::UNSAT => {
                     let cert = rst.restore_proof(engine.proof(), ots);
@@ -123,7 +135,7 @@ impl Worker {
                     let cert = rst.restore_cex(&engine.cex());
                     McBlCertificate::SAT(cert)
                 }
-                McResult::Unknown(_) => panic!(),
+                McResult::Unknown(_) => exit(0),
             };
             let _ = cert_tx.send(certificate);
         };
@@ -144,20 +156,16 @@ impl Portfolio {
         let mut engines = Vec::new();
         let mut new_engine = |name, args: &str| {
             let argv: Vec<_> = iter::once("").chain(args.split_whitespace()).collect();
-            let cfg = EngineConfig::try_parse_from(argv)?;
+            let mut cfg = EngineConfig::try_parse_from(argv)?;
             assert!(!cfg.is_wl());
-            let (cert_tx, cert_rx) = if need_cert {
-                let (cert_tx, cert_rx) = ipc::channel().unwrap();
-                (Some(cert_tx), Some(cert_rx))
-            } else {
-                (None, None)
-            };
+            if need_cert && let EngineConfig::Kind(kind_cfg) = &mut cfg {
+                kind_cfg.simple_path = false;
+            }
             engines.push(Worker {
                 name,
                 cfg,
                 args: args.to_string(),
-                cert_tx,
-                cert_rx,
+                cert_rx: None,
                 state: McResult::default(),
             });
             anyhow::Ok(())
@@ -241,22 +249,29 @@ impl Portfolio {
         if self.winner_idx.is_some() {
             return;
         }
+        if self.need_cert {
+            let Some(cert_rx) = self.engines[worker_idx].cert_rx.as_mut() else {
+                return;
+            };
+            let cert = match cert_rx.recv() {
+                Ok(cert) => cert,
+                Err(err) => {
+                    info!(
+                        "worker {} failed to send certificate ({err}); waiting for another worker",
+                        self.engines[worker_idx].name
+                    );
+                    return;
+                }
+            };
+            self.tracer.trace_cert(&cert);
+            self.cert = Some(cert);
+        }
         let worker = &self.engines[worker_idx];
         info!(
             "best worker: {}, configuration: {}",
             worker.name, worker.args
         );
         self.winner_idx = Some(worker_idx);
-        if self.need_cert {
-            let cert = self.engines[worker_idx]
-                .cert_rx
-                .as_mut()
-                .unwrap()
-                .recv()
-                .unwrap();
-            self.tracer.trace_cert(&cert);
-            self.cert = Some(cert);
-        }
     }
 
     fn reap_child(&mut self) -> Option<McResult> {
@@ -266,7 +281,11 @@ impl Portfolio {
                 Ok(WaitStatus::Exited(pid, code)) => {
                     let worker_idx = self.running.remove(&pid).unwrap();
                     if code == 0 {
-                        while self.winner_idx.is_none() {
+                        // Drain remaining trace messages from this worker until its channel closes
+                        // or a winner is accepted; never spin forever if a worker exits unknown.
+                        while self.winner_idx.is_none()
+                            && self.stid_to_wid.values().any(|&wid| wid == worker_idx)
+                        {
                             self.poll_state_traces();
                         }
                         if self.winner_idx == Some(worker_idx) {
@@ -316,39 +335,68 @@ impl Portfolio {
 impl Engine for Portfolio {
     fn check(&mut self) -> MpMcResult {
         let mut lemma_mgr = self.cfg.share_lemma.then(LemmaMgr::new);
+        let need_cert = self.need_cert;
+        let share_lemma = self.cfg.share_lemma;
         for (worker_idx, worker) in self.engines.iter_mut().enumerate() {
-            let (state_tx, state_rx) = ipc::channel().unwrap();
-            let (lemma_send, lemma_recv) = if self.cfg.share_lemma {
-                let (lemma_send, lemma_recv) = ipc::channel().unwrap();
-                (Some(lemma_send), Some(lemma_recv))
-            } else {
-                (None, None)
-            };
+            // Mach port rights are not inherited across fork on macOS. Create
+            // worker IPC channels in the child and transfer endpoints via a
+            // one-shot bootstrap server (matching PolyNexus::spawn_worker).
+            let (server, server_name) = IpcOneShotServer::<WorkerHandshake>::new().unwrap();
             match fork::fork().unwrap() {
                 fork::Fork::Parent(child) => {
+                    let (_, (state_rx, cert_rx, lemma_parent)) = server.accept().unwrap();
+                    worker.cert_rx = cert_rx;
                     let state_trace_id = self.st_recv.add(state_rx).unwrap();
-                    lemma_mgr.as_mut().map(|lemma_mgr| {
+                    if let (Some(lemma_mgr), Some((to_mgr_rx, from_mgr_tx))) =
+                        (lemma_mgr.as_mut(), lemma_parent)
+                    {
                         lemma_mgr
-                            .add_worker(
-                                worker.name.clone(),
-                                lemma_recv.unwrap(),
-                                lemma_send.unwrap(),
-                            )
-                            .unwrap()
-                    });
+                            .add_worker(worker.name.clone(), to_mgr_rx, from_mgr_tx)
+                            .unwrap();
+                    }
                     let pid = Pid::from_raw(child);
                     info!("start engine {}", worker.name);
                     self.running.insert(pid, worker_idx);
                     self.stid_to_wid.insert(state_trace_id, worker_idx);
                 }
                 fork::Fork::Child => {
-                    let (_, hard_limit) = getrlimit(Resource::RLIMIT_AS)
-                        .expect("failed to get portfolio worker memory limit");
-                    let limit = (self.cfg.worker_mem_limit * (1 << 30)).min(hard_limit);
-                    setrlimit(Resource::RLIMIT_AS, limit, limit)
-                        .expect("failed to set portfolio worker memory limit");
+                    #[cfg(not(target_os = "macos"))]
+                    {
+                        let (_, hard_limit) = getrlimit(Resource::RLIMIT_AS)
+                            .expect("failed to get portfolio worker memory limit");
+                        let limit = (self.cfg.worker_mem_limit * (1 << 30)).min(hard_limit);
+                        setrlimit(Resource::RLIMIT_AS, limit, limit)
+                            .expect("failed to set portfolio worker memory limit");
+                    }
+                    let bootstrap = IpcSender::connect(server_name).unwrap();
+                    let (state_tx, state_rx) = ipc::channel().unwrap();
+                    let (cert_tx, cert_rx) = if need_cert {
+                        let (tx, rx) = ipc::channel().unwrap();
+                        (Some(tx), Some(rx))
+                    } else {
+                        (None, None)
+                    };
+                    let (lemma_child, lemma_parent) = if share_lemma {
+                        let (to_mgr_tx, to_mgr_rx) = ipc::channel().unwrap();
+                        let (from_mgr_tx, from_mgr_rx) = ipc::channel().unwrap();
+                        (
+                            Some((to_mgr_tx, from_mgr_rx)),
+                            Some((to_mgr_rx, from_mgr_tx)),
+                        )
+                    } else {
+                        (None, None)
+                    };
+                    bootstrap.send((state_rx, cert_rx, lemma_parent)).unwrap();
                     worker.run(
-                        &self.ts, &self.ots, &self.rst, &self.sym, state_tx, lemma_recv,
+                        &self.ts,
+                        &self.ots,
+                        &self.rst,
+                        &self.sym,
+                        WorkerChannels {
+                            state_tx,
+                            cert_tx,
+                            lemma_io: lemma_child,
+                        },
                     );
                 }
             }
