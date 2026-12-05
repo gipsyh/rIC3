@@ -1,5 +1,5 @@
 use crate::{
-    BlCex, BlEngine, Engine, EngineBase, McResult, McState, MpMcResult,
+    BlCex, Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState, MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
     tracer::ExtractorIf,
     transys::{Transys, TransysIf, certify::Restore, nodep::NoDepTransys, unroll::TransysUnroll},
@@ -214,6 +214,11 @@ impl Engine for BMC {
                 continue;
             };
             if r {
+                if self.tracer.need_cert() {
+                    let cex = self.cex();
+                    self.tracer
+                        .trace_cert(&McCertificate::Bl(McBlCertificate::SAT(cex)));
+                }
                 self.set_result(0, McResult::SAT(k));
                 return self.finish_checking();
             }
@@ -231,7 +236,7 @@ impl Engine for BMC {
     }
 }
 
-impl BlEngine for BMC {
+impl BMC {
     fn cex(&mut self) -> BlCex {
         let cex = self.uts.cex(self.solver.as_ref());
         self.rst.restore_cex(&cex)

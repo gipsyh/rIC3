@@ -2,7 +2,8 @@ mod uf;
 
 use self::uf::Uf;
 use crate::{
-    BlEngine, Engine, EngineBase, McState, MpMcResult, WlCex, WlEngine, WlProof,
+    Engine, EngineBase, McCertificate, McResult, McState, McWlCertificate, MpMcResult, WlCex,
+    WlProof,
     config::EngineConfigBase,
     ic3::{IC3, IC3Config},
     wltransys::{WlTransys, bitblast::BitblastMap},
@@ -81,6 +82,14 @@ impl Engine for Cegar {
         loop {
             let res = self.model.ic3.check()[0];
             if !res.is_sat() || self.abstractor.is_none() {
+                if self.tracer.need_cert() && !res.is_unknown() {
+                    let cert = match res {
+                        McResult::UNSAT => McWlCertificate::UNSAT(self.proof()),
+                        McResult::SAT(_) => McWlCertificate::SAT(self.cex()),
+                        McResult::Unknown(_) => unreachable!(),
+                    };
+                    self.tracer.trace_cert(&McCertificate::Wl(cert));
+                }
                 self.set_result(0, res);
                 return self.finish_checking();
             }
@@ -109,9 +118,10 @@ impl Engine for Cegar {
     }
 }
 
-impl WlEngine for Cegar {
+impl Cegar {
     fn proof(&mut self) -> WlProof {
-        let proof = self.model.ic3.proof();
+        let mut proof = self.model.ic3.proof();
+        proof.prop = self.cfg.prop.unwrap_or(0);
         let proof = self.model.bb_map.restore_proof(&self.model.wts, &proof);
         match self.abstractor.as_ref() {
             Some(abstractor) => abstractor.proof(proof),

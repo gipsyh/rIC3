@@ -1,5 +1,6 @@
 use crate::{
-    BlCex, BlEngine, BlProof, Engine, EngineBase, McResult, McState, MpMcResult,
+    BlCex, BlProof, Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState,
+    MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
     gipsat::{SolverStatistic, TransysSolver},
     ic3::{block::BlockResult, localabs::LocalAbs, predprop::PredProp},
@@ -208,7 +209,22 @@ impl IC3 {
             return None;
         }
         info!("IC3 reached bound {depth}, stopping search");
-        Some(self.finish_progress(result))
+        self.finish_progress(result);
+        Some(result)
+    }
+
+    fn finish_with_result(&mut self, result: McResult) -> MpMcResult {
+        if self.tracer.need_cert() && !result.is_unknown() {
+            let cert = match result {
+                McResult::UNSAT => McBlCertificate::UNSAT(self.proof()),
+                McResult::SAT(_) => McBlCertificate::SAT(self.cex()),
+                McResult::Unknown(_) => unreachable!(),
+            };
+            self.tracer.trace_cert(&McCertificate::Bl(cert));
+        }
+        self.set_result(0, result);
+        self.finish_progress(result);
+        self.finish_checking()
     }
 
     #[inline]
@@ -334,8 +350,7 @@ impl Engine for IC3 {
         if self.predprop.is_some() {
             self.tracer.trace_state(0, McState::Running(Some(0)));
             if !self.prep_prop_base() {
-                self.finish_progress(McResult::SAT(0));
-                return self.finish_checking();
+                return self.finish_with_result(McResult::SAT(0));
             }
             if self.complete_depth(0).is_some() {
                 return self.finish_checking();
@@ -359,8 +374,7 @@ impl Engine for IC3 {
                 };
                 if let Some(result) = terminal {
                     self.statistic.block.overall_time += start.elapsed();
-                    self.finish_progress(result);
-                    return self.finish_checking();
+                    return self.finish_with_result(result);
                 }
                 if let Some((bad, inputs)) = self.get_bad() {
                     debug!("bad state found in frame {}", self.level());
@@ -391,8 +405,7 @@ impl Engine for IC3 {
             let propagate = self.propagate(None);
             self.statistic.propagate.overall_time += start.elapsed();
             if propagate {
-                self.finish_progress(McResult::UNSAT);
-                return self.finish_checking();
+                return self.finish_with_result(McResult::UNSAT);
             }
             self.propagate_to_inf();
             self.render_progress();
@@ -422,8 +435,8 @@ impl Engine for IC3 {
     }
 }
 
-impl BlEngine for IC3 {
-    fn proof(&mut self) -> BlProof {
+impl IC3 {
+    pub fn proof(&mut self) -> BlProof {
         let mut proof = self.ots.clone();
         if let Some(iv) = self.rst.init_var() {
             let piv = proof.add_init_var();
@@ -448,10 +461,13 @@ impl BlEngine for IC3 {
         let invariants = proof.rel.new_or(certifaiger_dnf);
         let bad = proof.rel.new_or(proof.bad);
         proof.bad = LitVec::from(proof.rel.new_or([invariants, bad]));
-        BlProof { proof }
+        BlProof {
+            proof,
+            prop: self.cfg.prop.unwrap_or(0),
+        }
     }
 
-    fn cex(&mut self) -> BlCex {
+    pub fn cex(&mut self) -> BlCex {
         let mut res = if let Some(res) = self.localabs.cex() {
             res
         } else {

@@ -243,7 +243,7 @@ impl Frontend for AigFrontend {
                 let cex = bl_cex.filter(|v| leaf.contains(&v.var()));
                 let mut res = vec!["1".to_string()];
                 if self.is_safety() {
-                    res.push(format!("b{}", bl_cex.bad_id));
+                    res.push(format!("b{}", bl_cex.prop));
                 } else {
                     res.push("j0".to_string());
                 }

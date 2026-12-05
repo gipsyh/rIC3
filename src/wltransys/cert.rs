@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 pub struct WlCex {
     pub input: Vec<Vec<TermValue>>,
     pub state: Vec<Vec<TermValue>>,
-    pub bad_id: usize,
+    pub prop: usize,
 }
 
 impl WlCex {
@@ -60,7 +60,7 @@ impl WlCex {
                 .iter()
                 .map(|frame| frame.iter().filter(|v| f(v.t())).cloned().collect())
                 .collect(),
-            bad_id: self.bad_id,
+            prop: self.prop,
         }
     }
 
@@ -84,7 +84,10 @@ impl WlCex {
 
 #[derive(Clone, Debug, Default, Deref, DerefMut)]
 pub struct WlProof {
+    #[deref]
+    #[deref_mut]
     pub proof: WlTransys,
+    pub prop: usize,
 }
 
 #[derive(Clone, Default)]

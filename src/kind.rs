@@ -1,5 +1,6 @@
 use crate::{
-    BlCex, BlEngine, BlProof, Engine, EngineBase, McResult, McState, MpMcResult,
+    BlCex, BlProof, Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState,
+    MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
     transys::{Transys, TransysIf, certify::Restore, nodep::NoDepTransys, unroll::TransysUnroll},
     utils::EngineCtrl,
@@ -188,6 +189,11 @@ impl Engine for Kind {
                     continue;
                 };
                 if !res {
+                    if self.tracer.need_cert() {
+                        let proof = self.proof();
+                        self.tracer
+                            .trace_cert(&McCertificate::Bl(McBlCertificate::UNSAT(proof)));
+                    }
                     self.set_result(0, McResult::UNSAT);
                     return self.finish_checking();
                 }
@@ -202,6 +208,11 @@ impl Engine for Kind {
                     continue;
                 };
                 if res {
+                    if self.tracer.need_cert() {
+                        let cex = self.cex();
+                        self.tracer
+                            .trace_cert(&McCertificate::Bl(McBlCertificate::SAT(cex)));
+                    }
                     self.set_result(0, McResult::SAT(k));
                     return self.finish_checking();
                 }
@@ -213,7 +224,7 @@ impl Engine for Kind {
     }
 }
 
-impl BlEngine for Kind {
+impl Kind {
     fn proof(&mut self) -> BlProof {
         //TODO: support certifaiger with simple path constraint
         assert!(
@@ -332,7 +343,10 @@ impl BlEngine for Kind {
         bads.push(!aux_latchs[0]);
         proof.bad = LitVec::from(proof.rel.new_or(bads));
         assert_eq!(proof.input.len() + proof.latch.len(), sum + k);
-        BlProof { proof }
+        BlProof {
+            proof,
+            prop: self.cfg.prop.unwrap_or(0),
+        }
     }
 
     fn cex(&mut self) -> BlCex {

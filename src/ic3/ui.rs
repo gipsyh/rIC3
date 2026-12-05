@@ -28,13 +28,10 @@ impl IC3 {
     }
 
     #[inline]
-    pub(super) fn finish_progress(&mut self, result: McResult) -> McResult {
-        if !result.is_unknown() {
-            self.set_result(0, result);
-        } else if let Some(renderer) = &self.renderer {
+    pub(super) fn finish_progress(&mut self, result: McResult) {
+        if let Some(renderer) = &self.renderer {
             renderer.finish(result);
         }
-        result
     }
 }
 

@@ -1,5 +1,5 @@
 use crate::{
-    BlEngine, Engine, EngineBase, McState, MpMcResult,
+    Engine, EngineBase, McState, MpMcResult,
     config::{EngineConfigBase, PreprocConfig},
     ic3::{IC3, IC3Config},
     transys::{Transys, certify::Restore},
@@ -110,23 +110,4 @@ impl Engine for MultiProp {
         }
         self.finish_checking()
     }
-}
-
-impl BlEngine for MultiProp {
-    // fn proof(&mut self) -> BlProof {
-    //     let mut proof = BlProof {
-    //         proof: self.ts.clone(),
-    //     };
-    //     for ic3 in self.ic3.iter_mut() {
-    //         let subp = ic3.proof();
-    //         proof.merge(&subp, &self.ts);
-    //     }
-    //     self.rst.restore_proof(proof, &self.ots)
-    // }
-    //
-    // fn cex(&mut self) -> BlCex {
-    //     let bid = self.results.iter().position(|r| r.is_sat()).unwrap();
-    //     let cex = self.ic3[bid].cex();
-    //     self.rst.restore_cex(&cex)
-    // }
 }

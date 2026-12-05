@@ -30,7 +30,7 @@
 //             // let cti = self.ts_rst.forward_cex(&cti);
 //             // let invariants = self.rp.load_serde_obj("cill/inv.ron")?;
 //             let invariants = LitVvec::new();
-//             // let mut kind = CIllKind::new(cti.bad_id, self.ts.clone(), invariants, Some(cti));
+//             // let mut kind = CIllKind::new(cti.prop, self.ts.clone(), invariants, Some(cti));
 //             // let kind_res = kind.check().is_unsat();
 //             // if !kind_res {
 //             //     let witness = kind.cex();

@@ -131,6 +131,12 @@ pub enum McWlCertificate {
     SAT(WlCex),
 }
 
+#[derive(Clone, Debug, EnumAsInner)]
+pub enum McCertificate {
+    Bl(McBlCertificate),
+    Wl(McWlCertificate),
+}
+
 pub struct EngineBase {
     pub result: MpMcResult,
     pub tracer: Tracer,
@@ -183,47 +189,11 @@ pub trait Engine: Send + Deref<Target = EngineBase> + DerefMut {
     }
 }
 
-pub trait BlEngine: Engine {
-    fn proof(&mut self) -> BlProof {
-        panic!("unsupport proof");
-    }
-
-    fn cex(&mut self) -> BlCex {
-        panic!("unsupport counterexample");
-    }
-
-    fn certificate(&mut self, res: McResult) -> McBlCertificate {
-        match res {
-            McResult::UNSAT => McBlCertificate::UNSAT(self.proof()),
-            McResult::SAT(_) => McBlCertificate::SAT(self.cex()),
-            McResult::Unknown(_) => panic!(),
-        }
-    }
-}
-
-pub trait WlEngine: Engine {
-    fn proof(&mut self) -> WlProof {
-        panic!("unsupport proof");
-    }
-
-    fn cex(&mut self) -> WlCex {
-        panic!("unsupport counterexample");
-    }
-
-    fn certificate(&mut self, res: McResult) -> McWlCertificate {
-        match res {
-            McResult::UNSAT => McWlCertificate::UNSAT(self.proof()),
-            McResult::SAT(_) => McWlCertificate::SAT(self.cex()),
-            McResult::Unknown(_) => panic!(),
-        }
-    }
-}
-
 pub fn create_bl_engine(
     cfg: EngineConfig,
     ts: Transys,
     sym: logicrs::VarSymbols,
-) -> Box<dyn BlEngine> {
+) -> Box<dyn Engine> {
     match cfg {
         EngineConfig::IC3(cfg) => Box::new(ic3::IC3::new(cfg, ts, sym)),
         EngineConfig::Kind(cfg) => Box::new(kind::Kind::new(cfg, ts)),
@@ -234,7 +204,7 @@ pub fn create_bl_engine(
     }
 }
 
-pub fn create_wl_engine(cfg: EngineConfig, ts: WlTransys) -> Box<dyn WlEngine> {
+pub fn create_wl_engine(cfg: EngineConfig, ts: WlTransys) -> Box<dyn Engine> {
     match cfg {
         EngineConfig::WlBMC(cfg) => Box::new(wlbmc::WlBMC::new(cfg, ts)),
         EngineConfig::WlKind(cfg) => Box::new(wlkind::WlKind::new(cfg, ts)),

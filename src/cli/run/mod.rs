@@ -6,7 +6,7 @@ use btor::Btor;
 use clap::{Args, ValueEnum};
 use giputils::file::recreate_dir;
 use rIC3::{
-    Engine, McBlCertificate, McResult, McState, MpMcResult,
+    Engine, McBlCertificate, McCertificate, McResult, McState, MpMcResult,
     frontend::{Frontend, btor::BtorFrontend},
     polynexus::{PolyNexus, PolyNexusConfig},
     tracer::{
@@ -262,9 +262,11 @@ impl Run {
                 updates.state.push(prop_id);
             }
         }
-        while let std::result::Result::Ok(cex) = wit_trx.try_recv() {
-            let cex = cex.into_sat().unwrap();
-            let prop_id = cex.bad_id;
+        while let std::result::Result::Ok(cert) = wit_trx.try_recv() {
+            let McCertificate::Bl(McBlCertificate::SAT(cex)) = cert else {
+                continue;
+            };
+            let prop_id = cex.prop;
             let cex = self.btorfe.bl_certificate(McBlCertificate::SAT(cex));
             let wit_path = self.ric3_proj.path(format!("res/p{prop_id}.wit"));
             let wit = cex.to_string();

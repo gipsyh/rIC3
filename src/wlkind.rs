@@ -1,5 +1,6 @@
 use crate::{
-    Engine, EngineBase, McResult, McState, MpMcResult, WlCex, WlEngine, WlProof,
+    Engine, EngineBase, McCertificate, McResult, McState, McWlCertificate, MpMcResult, WlCex,
+    WlProof,
     config::EngineConfigBase,
     wltransys::{WlTransys, unroll::WlTransysUnroll},
 };
@@ -86,6 +87,11 @@ impl Engine for WlKind {
                 self.load_bad_to(k - 1);
                 let bad_at_k = self.uts.next(&self.uts.ts.bad[0], k);
                 if !self.solver.solve(&[bad_at_k]) {
+                    if self.tracer.need_cert() {
+                        let proof = self.proof();
+                        self.tracer
+                            .trace_cert(&McCertificate::Wl(McWlCertificate::UNSAT(proof)));
+                    }
                     self.set_result(0, McResult::UNSAT);
                     return self.finish_checking();
                 }
@@ -99,6 +105,11 @@ impl Engine for WlKind {
             assump.push(bad_at_k);
 
             if self.solver.solve(&assump) {
+                if self.tracer.need_cert() {
+                    let cex = self.cex();
+                    self.tracer
+                        .trace_cert(&McCertificate::Wl(McWlCertificate::SAT(cex)));
+                }
                 self.set_result(0, McResult::SAT(k));
                 return self.finish_checking();
             }
@@ -109,7 +120,7 @@ impl Engine for WlKind {
     }
 }
 
-impl WlEngine for WlKind {
+impl WlKind {
     fn cex(&mut self) -> WlCex {
         let mut cex = self.uts.cex(&mut self.solver);
         let mut cache = GHashMap::new();
@@ -123,7 +134,7 @@ impl WlEngine for WlKind {
             .iter()
             .map(|b| b.cached_apply(&|t| ilmap.get(t).cloned(), &mut cache))
             .collect();
-        cex.bad_id = bads
+        cex.prop = bads
             .into_iter()
             .position(|b| self.solver.sat_value(&b).is_some_and(|v| v.bool()))
             .unwrap();
@@ -191,6 +202,9 @@ impl WlEngine for WlKind {
         }
         bads.push(!&aux_vars[0]);
         proof.bad = vec![Term::new_op_fold(FolOp::Or, bads)];
-        WlProof { proof }
+        WlProof {
+            proof,
+            prop: self.cfg.prop.unwrap_or(0),
+        }
     }
 }

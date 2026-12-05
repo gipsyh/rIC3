@@ -269,7 +269,7 @@ impl BitblastMap {
 
     pub fn restore_cex(&self, cex: &BlCex) -> WlCex {
         let mut res = WlCex::new();
-        res.bad_id = cex.bad_id;
+        res.prop = cex.prop;
         for t in 0..cex.len() {
             res.input.push(self.restore_lits(&cex.input[t]));
             res.state.push(self.restore_lits(&cex.state[t]));
@@ -279,7 +279,7 @@ impl BitblastMap {
 
     pub fn bitblast_cex(&self, cex: &WlCex) -> BlCex {
         let mut res = BlCex::new();
-        res.bad_id = cex.bad_id;
+        res.prop = cex.prop;
         for t in 0..cex.len() {
             for (res, cex) in [
                 (&mut res.input, &cex.input[t]),
@@ -348,6 +348,9 @@ impl BitblastMap {
         for &j in ts.justice.iter() {
             res.justice.push(map_lit(j));
         }
-        WlProof { proof: res }
+        WlProof {
+            proof: res,
+            prop: proof.prop,
+        }
     }
 }

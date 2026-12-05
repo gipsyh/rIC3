@@ -1,10 +1,11 @@
 mod schd;
 
 use crate::{
-    BlEngine, Engine, EngineBase, McBlCertificate, McResult, McState, MpMcResult,
+    Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState, MpMcResult,
     config::{EngineConfigBase, PreprocConfig, WorkerConfigs},
     ic3::{IC3, IC3Config},
     polynexus::schd::Scheduler,
+    tracer::witness_channel_tracer,
     transys::{Transys, certify::Restore},
     utils::{StateIpcRx, StateIpcTx},
 };
@@ -68,29 +69,26 @@ pub struct PolyNexus {
     pub base: EngineBase,
     #[allow(unused)]
     cfg: PolyNexusConfig,
-    // ots: Transys,
+    ots: Transys,
     ts: Transys,
     rst: Restore,
-    certs: Vec<Option<McBlCertificate>>,
 }
 
 impl PolyNexus {
     pub fn new(cfg: PolyNexusConfig, ts: Transys, results: MpMcResult) -> Self {
-        // let ots = ts.clone();
+        let ots = ts.clone();
         let rst = Restore::new(&ts);
         let (ts, mut rst) = ts.preproc(&cfg.preproc, rst);
         let mut ts = ts;
         ts.remove_gate_init(&mut rst);
-        let num_props = ts.bad.len();
         let mut base = EngineBase::new(0);
         base.result = results;
         Self {
             base,
             cfg,
-            // ots,
+            ots,
             ts,
             rst,
-            certs: vec![None; num_props],
         }
     }
 
@@ -102,10 +100,12 @@ impl PolyNexus {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn spawn_worker(
         prop: usize,
         cfg: IC3Config,
         ts: &Transys,
+        need_cert: bool,
         state_recv: &mut IpcReceiverSet,
         done_recv: &mut IpcReceiverSet,
         running: &mut GHashMap<Pid, RunningWorker>,
@@ -131,7 +131,7 @@ impl PolyNexus {
                 let (state_tx, state_rx) = ipc::channel().unwrap();
                 let (done_tx, done_rx) = ipc::channel().unwrap();
                 bootstrap.send((state_rx, done_rx)).unwrap();
-                Self::run_worker(prop, cfg, ts, state_tx, done_tx)
+                Self::run_worker(prop, cfg, ts, need_cert, state_tx, done_tx)
             }
         }
     }
@@ -140,6 +140,7 @@ impl PolyNexus {
         prop: usize,
         cfg: IC3Config,
         ts: &Transys,
+        need_cert: bool,
         state_tx: StateIpcTx,
         done_tx: WorkerDoneTx,
     ) -> ! {
@@ -149,12 +150,13 @@ impl PolyNexus {
         let ts = unsafe { std::ptr::read(ts) };
         let mut ic3 = IC3::new(cfg, ts, VarSymbols::default());
         ic3.add_tracer(Box::new(state_tx));
+        let cert_rx = need_cert.then(|| {
+            let (cert_tx, cert_rx) = witness_channel_tracer();
+            ic3.add_tracer(Box::new(cert_tx));
+            cert_rx
+        });
         let result = ic3.check()[0];
-        let cert = match result {
-            McResult::UNSAT => Some(McBlCertificate::UNSAT(ic3.proof())),
-            McResult::SAT(_) => Some(McBlCertificate::SAT(ic3.cex())),
-            McResult::Unknown(_) => None,
-        };
+        let cert = cert_rx.and_then(|rx| rx.try_recv().ok().and_then(|c| c.into_bl().ok()));
         let _ = done_tx.send(WorkerDone { prop, result, cert });
         exit(0);
     }
@@ -219,9 +221,11 @@ impl PolyNexus {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn fill_workers(
         &mut self,
         num_workers: usize,
+        need_cert: bool,
         sched: &mut Scheduler,
         state_recv: &mut IpcReceiverSet,
         done_recv: &mut IpcReceiverSet,
@@ -234,7 +238,7 @@ impl PolyNexus {
                 break;
             };
             Self::spawn_worker(
-                prop, cfg, &self.ts, state_recv, done_recv, running, state_ids, done_ids,
+                prop, cfg, &self.ts, need_cert, state_recv, done_recv, running, state_ids, done_ids,
             );
         }
     }
@@ -314,13 +318,18 @@ impl PolyNexus {
         }
         if !result.is_unknown() {
             sched.resolve(prop);
-            self.set_result(prop, result);
-            let cert = cert.expect("polynexus worker returned a final result without certificate");
-            if let McBlCertificate::SAT(cex) = &cert {
-                let cex = self.rst.restore_cex(cex);
-                self.tracer.trace_cert(&McBlCertificate::SAT(cex));
+            if self.tracer.need_cert() {
+                let cert =
+                    cert.expect("polynexus worker returned a final result without certificate");
+                let cert = match cert {
+                    McBlCertificate::UNSAT(proof) => {
+                        McBlCertificate::UNSAT(self.rst.restore_proof(proof, &self.ots))
+                    }
+                    McBlCertificate::SAT(cex) => McBlCertificate::SAT(self.rst.restore_cex(&cex)),
+                };
+                self.tracer.trace_cert(&McCertificate::Bl(cert));
             }
-            self.certs[prop] = Some(cert);
+            self.set_result(prop, result);
         } else {
             self.merge_and_trace(prop, result, unknown_bound);
         }
@@ -339,8 +348,10 @@ impl PolyNexus {
         // Track per-prop unknown bound seen so far — only emit increasing values.
         let mut unknown_bound: Vec<Option<usize>> = vec![None; num_props];
         let start = Instant::now();
+        let need_cert = self.tracer.need_cert();
         self.fill_workers(
             num_workers,
+            need_cert,
             &mut sched,
             &mut state_recv,
             &mut done_recv,
@@ -374,6 +385,7 @@ impl PolyNexus {
             }
             self.fill_workers(
                 num_workers,
+                need_cert,
                 &mut sched,
                 &mut state_recv,
                 &mut done_recv,
@@ -419,20 +431,4 @@ impl Engine for PolyNexus {
     fn check(&mut self) -> MpMcResult {
         self.run()
     }
-}
-
-impl BlEngine for PolyNexus {
-    // fn proof(&mut self, prop: usize) -> BlProof {
-    //     let Some(McBlCertificate::UNSAT(proof)) = self.certs[prop].as_ref() else {
-    //         panic!("no proof available for this property");
-    //     };
-    //     self.rst.restore_proof(proof.clone(), &self.ots)
-    // }
-    //
-    // fn cex(&mut self, prop: usize) -> BlCex {
-    //     let Some(McBlCertificate::SAT(cex)) = self.certs[prop].as_ref() else {
-    //         panic!("no cex available for this property");
-    //     };
-    //     self.rst.restore_cex(cex)
-    // }
 }

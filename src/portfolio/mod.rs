@@ -4,14 +4,16 @@ mod ui;
 use self::lemma_mgr::LemmaMgr;
 use self::ui::PortfolioUi;
 use crate::config::{EngineConfig, EngineConfigBase, PreprocConfig, WorkerConfigs};
+use crate::tracer::witness_channel_tracer;
 use crate::transys::Transys;
-use crate::transys::certify::{BlCex, BlProof, Restore};
+use crate::transys::certify::Restore;
 use crate::ui::UiRenderer;
 use crate::utils::{
     CertIpcRx, CertIpcTx, LemmaIpcRx, LemmaIpcTx, StateIpcRx, StateIpcTx, install_interrupt_handler,
 };
 use crate::{
-    BlEngine, Engine, EngineBase, McBlCertificate, McResult, McState, MpMcResult, create_bl_engine,
+    Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState, MpMcResult,
+    create_bl_engine,
 };
 use anyhow::Context;
 use clap::{Args, Parser};
@@ -72,8 +74,6 @@ pub struct Portfolio {
     ts: Transys,
     sym: VarSymbols,
     rst: Restore,
-    cert: Option<McBlCertificate>,
-    need_cert: bool,
     cfg: PortfolioConfig,
     engines: Vec<Worker>,
     running: GHashMap<Pid, usize>,
@@ -105,14 +105,7 @@ struct Worker {
 }
 
 impl Worker {
-    fn run(
-        &self,
-        ts: &Transys,
-        ots: &Transys,
-        rst: &Restore,
-        sym: &VarSymbols,
-        channels: WorkerChannels,
-    ) -> ! {
+    fn run(&self, ts: &Transys, sym: &VarSymbols, channels: WorkerChannels) -> ! {
         set_max_level(LevelFilter::Warn);
         // We are already in the forked child, so take ownership of the inherited
         // in-memory model directly instead of reparsing or serializing it.
@@ -120,47 +113,28 @@ impl Worker {
         let sym = unsafe { std::ptr::read(sym) };
         let mut engine = create_bl_engine(self.cfg.clone(), ts, sym);
         engine.add_tracer(Box::new(channels.state_tx));
+        if let Some(cert_tx) = channels.cert_tx {
+            engine.add_tracer(Box::new(cert_tx));
+        }
         if let Some((lemma_tx, lemma_rx)) = channels.lemma_io {
             engine.add_tracer(Box::new(lemma_tx));
             engine.set_extractor(Box::new(lemma_rx));
         }
-        let res = engine.check()[0];
-        if let Some(cert_tx) = channels.cert_tx.as_ref() {
-            let certificate = match res {
-                McResult::UNSAT => {
-                    let cert = rst.restore_proof(engine.proof(), ots);
-                    McBlCertificate::UNSAT(cert)
-                }
-                McResult::SAT(_) => {
-                    let cert = rst.restore_cex(&engine.cex());
-                    McBlCertificate::SAT(cert)
-                }
-                McResult::Unknown(_) => exit(0),
-            };
-            let _ = cert_tx.send(certificate);
-        };
+        engine.check();
         exit(0);
     }
 }
 
 impl Portfolio {
-    pub fn new(
-        ts: Transys,
-        sym: VarSymbols,
-        need_cert: bool,
-        cfg: PortfolioConfig,
-    ) -> anyhow::Result<Self> {
+    pub fn new(ts: Transys, sym: VarSymbols, cfg: PortfolioConfig) -> anyhow::Result<Self> {
         let rst = Restore::new(&ts);
         let ots = ts.clone();
         let (ts, rst) = ts.preproc(&cfg.preproc, rst);
         let mut engines = Vec::new();
         let mut new_engine = |name, args: &str| {
             let argv: Vec<_> = iter::once("").chain(args.split_whitespace()).collect();
-            let mut cfg = EngineConfig::try_parse_from(argv)?;
+            let cfg = EngineConfig::try_parse_from(argv)?;
             assert!(!cfg.is_wl());
-            if need_cert && let EngineConfig::Kind(kind_cfg) = &mut cfg {
-                kind_cfg.simple_path = false;
-            }
             engines.push(Worker {
                 name,
                 cfg,
@@ -182,8 +156,6 @@ impl Portfolio {
             ots,
             sym,
             rst,
-            cert: None,
-            need_cert,
             cfg,
             engines,
             running: GHashMap::new(),
@@ -259,7 +231,7 @@ impl Portfolio {
         if self.winner_idx.is_some() {
             return;
         }
-        if self.need_cert {
+        if self.tracer.need_cert() {
             let Some(cert_rx) = self.engines[worker_idx].cert_rx.as_mut() else {
                 return;
             };
@@ -273,8 +245,13 @@ impl Portfolio {
                     return;
                 }
             };
-            self.tracer.trace_cert(&cert);
-            self.cert = Some(cert);
+            let cert = match cert {
+                McBlCertificate::UNSAT(proof) => {
+                    McBlCertificate::UNSAT(self.rst.restore_proof(proof, &self.ots))
+                }
+                McBlCertificate::SAT(cex) => McBlCertificate::SAT(self.rst.restore_cex(&cex)),
+            };
+            self.tracer.trace_cert(&McCertificate::Bl(cert));
         }
         let worker = &self.engines[worker_idx];
         info!(
@@ -345,7 +322,14 @@ impl Portfolio {
 impl Engine for Portfolio {
     fn check(&mut self) -> MpMcResult {
         let mut lemma_mgr = self.cfg.share_lemma.then(LemmaMgr::new);
-        let need_cert = self.need_cert;
+        let need_cert = self.tracer.need_cert();
+        if need_cert {
+            for worker in &mut self.engines {
+                if let EngineConfig::Kind(kind_cfg) = &mut worker.cfg {
+                    kind_cfg.simple_path = false;
+                }
+            }
+        }
         let share_lemma = self.cfg.share_lemma;
         for (worker_idx, worker) in self.engines.iter_mut().enumerate() {
             // Mach port rights are not inherited across fork on macOS. Create
@@ -399,8 +383,6 @@ impl Engine for Portfolio {
                     bootstrap.send((state_rx, cert_rx, lemma_parent)).unwrap();
                     worker.run(
                         &self.ts,
-                        &self.ots,
-                        &self.rst,
                         &self.sym,
                         WorkerChannels {
                             state_tx,
@@ -459,22 +441,6 @@ impl Engine for Portfolio {
     }
 }
 
-impl BlEngine for Portfolio {
-    fn proof(&mut self) -> BlProof {
-        let Some(McBlCertificate::UNSAT(proof)) = self.cert.as_ref() else {
-            panic!("no proof available");
-        };
-        proof.clone()
-    }
-
-    fn cex(&mut self) -> BlCex {
-        let Some(McBlCertificate::SAT(cex)) = self.cert.as_ref() else {
-            panic!("no counterexample available");
-        };
-        cex.clone()
-    }
-}
-
 #[derive(Default, Clone)]
 pub struct LightPortfolioConfig {
     pub time_limit: Option<usize>,
@@ -489,7 +455,7 @@ pub struct LightPortfolio {
     sym: VarSymbols,
     cfg: LightPortfolioConfig,
     ecfgs: Vec<EngineConfig>,
-    engines: Vec<Box<dyn BlEngine>>,
+    engines: Vec<Box<dyn Engine>>,
 }
 
 impl LightPortfolio {
@@ -513,6 +479,7 @@ impl LightPortfolio {
 impl Engine for LightPortfolio {
     fn check(&mut self) -> MpMcResult {
         self.tracer.trace_state(0, McState::Running(None));
+        let need_cert = self.tracer.need_cert();
         let engines: Vec<_> = self
             .ecfgs
             .clone()
@@ -527,9 +494,15 @@ impl Engine for LightPortfolio {
             let num_engines = engines.len();
             for mut e in engines {
                 let tx = tx.clone();
+                let cert_rx = need_cert.then(|| {
+                    let (cert_tx, cert_rx) = witness_channel_tracer();
+                    e.add_tracer(Box::new(cert_tx));
+                    cert_rx
+                });
                 let join = spawn(move || {
                     let res = e.check()[0];
-                    let _ = tx.send(res);
+                    let cert = cert_rx.and_then(|rx| rx.try_recv().ok());
+                    let _ = tx.send((res, cert));
                     (e, res)
                 });
                 joins.push(join);
@@ -547,9 +520,12 @@ impl Engine for LightPortfolio {
                     break;
                 }
                 match rx.recv_timeout(std::time::Duration::from_millis(100)) {
-                    Ok(r) => {
+                    Ok((r, cert)) => {
                         finished += 1;
                         if !r.is_unknown() {
+                            if let Some(cert) = cert {
+                                self.tracer.trace_cert(&cert);
+                            }
                             self.set_result(0, r);
                             break;
                         }

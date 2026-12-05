@@ -1,5 +1,5 @@
 use crate::{
-    Engine, EngineBase, McResult, McState, MpMcResult, WlCex, WlEngine,
+    Engine, EngineBase, McCertificate, McResult, McState, McWlCertificate, MpMcResult, WlCex,
     config::EngineConfigBase,
     wltransys::{WlTransys, unroll::WlTransysUnroll},
 };
@@ -68,6 +68,11 @@ impl Engine for WlBMC {
             self.load_trans_to(k);
             let assump = self.uts.next(&self.uts.ts.bad[0], k);
             if self.solver.solve(&[assump]) {
+                if self.tracer.need_cert() {
+                    let cex = self.cex();
+                    self.tracer
+                        .trace_cert(&McCertificate::Wl(McWlCertificate::SAT(cex)));
+                }
                 self.set_result(0, McResult::SAT(k));
                 return self.finish_checking();
             }
@@ -78,7 +83,7 @@ impl Engine for WlBMC {
     }
 }
 
-impl WlEngine for WlBMC {
+impl WlBMC {
     fn cex(&mut self) -> WlCex {
         let mut cex = self.uts.cex(&mut self.solver);
         let mut cache = GHashMap::new();
@@ -92,7 +97,7 @@ impl WlEngine for WlBMC {
             .iter()
             .map(|b| b.cached_apply(&|t| ilmap.get(t).cloned(), &mut cache))
             .collect();
-        cex.bad_id = bads
+        cex.prop = bads
             .into_iter()
             .position(|b| self.solver.sat_value(&b).is_some_and(|v| v.bool()))
             .unwrap();

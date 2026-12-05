@@ -11,7 +11,7 @@ impl CIll {
     pub fn save_trace(&mut self, trace: &BlCex) -> anyhow::Result<()> {
         let trace = self.ts_rst.restore_cex(trace);
         let trace = self.bb_map.restore_cex(&trace);
-        let name = self.wsym.prop[trace.bad_id].clone();
+        let name = self.wsym.prop[trace.prop].clone();
         let name = name
             .strip_prefix("invariants.")
             .map(|s| s.to_string())

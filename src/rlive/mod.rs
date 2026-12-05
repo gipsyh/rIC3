@@ -1,5 +1,5 @@
 use crate::{
-    BlCex, BlEngine, Engine, EngineBase, McResult, McState, MpMcResult,
+    BlCex, Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState, MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
     ic3::{IC3, IC3Config},
     transys::{Transys, TransysIf, certify::Restore},
@@ -179,6 +179,7 @@ impl Engine for Rlive {
             let res = ic3.check()[0];
             log::set_max_level(prev_level);
             if let McResult::UNSAT = res {
+                assert!(!self.tracer.need_cert(), "rlive unsupport proof");
                 self.set_result(0, McResult::UNSAT);
                 return self.finish_checking();
             }
@@ -186,6 +187,11 @@ impl Engine for Rlive {
             assert!(self.level() == 0);
             self.add_trace(cex);
             if !self.block() {
+                if self.tracer.need_cert() {
+                    let cex = self.cex();
+                    self.tracer
+                        .trace_cert(&McCertificate::Bl(McBlCertificate::SAT(cex)));
+                }
                 self.set_result(0, McResult::SAT(0));
                 return self.finish_checking();
             }
@@ -193,7 +199,7 @@ impl Engine for Rlive {
     }
 }
 
-impl BlEngine for Rlive {
+impl Rlive {
     fn cex(&mut self) -> BlCex {
         BlCex::concat(self.cex.clone()).map_var(|v| self.rst.restore_var(v))
     }

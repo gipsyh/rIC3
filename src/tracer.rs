@@ -1,6 +1,6 @@
 use crate::{
-    McBlCertificate, McResult, McState,
-    utils::{LemmaIpcRx, LemmaIpcTx, StateIpcTx},
+    McCertificate, McResult, McState,
+    utils::{CertIpcTx, LemmaIpcRx, LemmaIpcTx, StateIpcTx},
 };
 use derive_more::Deref;
 use intertrait::{CastFrom, cast::CastBox};
@@ -17,7 +17,7 @@ pub trait StateTracerIf: TracerIf {
 
 pub trait CertTracerIf: TracerIf {
     /// Trace cert
-    fn trace_cert(&mut self, _c: &McBlCertificate) {}
+    fn trace_cert(&mut self, _c: &McCertificate) {}
 }
 
 pub trait LemmaTracerIf: TracerIf {
@@ -48,20 +48,20 @@ pub fn state_channel_tracer() -> (StateChannelTracerSx, StateChannelTracerRx) {
 }
 
 /// Sender part of witness channel tracer
-pub struct WitnessChannelTracerSx(Sender<McBlCertificate>);
+pub struct WitnessChannelTracerSx(Sender<McCertificate>);
 
 impl TracerIf for WitnessChannelTracerSx {}
 
 #[intertrait::cast_to]
 impl CertTracerIf for WitnessChannelTracerSx {
-    fn trace_cert(&mut self, c: &McBlCertificate) {
+    fn trace_cert(&mut self, c: &McCertificate) {
         let _ = self.0.send(c.clone());
     }
 }
 
 /// Receiver part of witness channel tracer
 #[derive(Deref)]
-pub struct WitnessChannelTracerRx(Receiver<McBlCertificate>);
+pub struct WitnessChannelTracerRx(Receiver<McCertificate>);
 
 /// Create a witness channel tracer pair (sender, receiver)
 pub fn witness_channel_tracer() -> (WitnessChannelTracerSx, WitnessChannelTracerRx) {
@@ -100,7 +100,11 @@ impl Tracer {
         }
     }
 
-    pub fn trace_cert(&mut self, c: &McBlCertificate) {
+    pub fn need_cert(&self) -> bool {
+        !self.cert.is_empty()
+    }
+
+    pub fn trace_cert(&mut self, c: &McCertificate) {
         for t in self.cert.iter_mut() {
             t.trace_cert(c);
         }
@@ -162,6 +166,15 @@ impl TracerIf for StateIpcTx {}
 impl StateTracerIf for StateIpcTx {
     fn trace_state(&mut self, prop: usize, state: McState) {
         let _ = self.send((prop, state));
+    }
+}
+
+impl TracerIf for CertIpcTx {}
+
+#[intertrait::cast_to]
+impl CertTracerIf for CertIpcTx {
+    fn trace_cert(&mut self, c: &McCertificate) {
+        let _ = self.send(c.as_bl().unwrap().clone());
     }
 }
 

@@ -3,12 +3,12 @@ use anyhow::{Context, bail};
 use clap::{ArgAction, Parser};
 use log::{Level, info};
 use rIC3::{
-    BlEngine, Engine, McResult,
+    Engine, McResult,
     config::EngineConfig,
     create_bl_engine, create_wl_engine,
     frontend::{certificate_check, frontend_from_model},
     portfolio::{Portfolio, PortfolioConfig},
-    tracer::LogTracer,
+    tracer::{LogTracer, witness_channel_tracer},
     transys::TransysIf,
     ui::UiRenderer,
     utils::install_interrupt_handler,
@@ -99,6 +99,11 @@ pub fn check(mut chk: CheckConfig, cfg: EngineConfig) -> anyhow::Result<()> {
             engine.add_tracer(Box::new(tui.clone()));
             engine.set_ui(tui);
         }
+        let cert_rx = chk.cert.is_some().then(|| {
+            let (tx, rx) = witness_channel_tracer();
+            engine.add_tracer(Box::new(tx));
+            rx
+        });
         let interrupt = install_interrupt_handler(engine.get_ctrl());
         let res = engine.check();
         engine.statistic();
@@ -108,10 +113,10 @@ pub fn check(mut chk: CheckConfig, cfg: EngineConfig) -> anyhow::Result<()> {
             }
             exit(130);
         }
-        if let Some(cert_path) = &chk.cert
+        if let (Some(cert_path), Some(cert_rx)) = (&chk.cert, cert_rx)
             && res.iter().all(|result| !result.is_unknown())
         {
-            let cert = engine.certificate(res[0]);
+            let cert = cert_rx.recv().unwrap().into_wl().unwrap();
             let cert = frontend.wl_certificate(cert);
             fs::write(cert_path, format!("{cert}")).unwrap();
         }
@@ -125,6 +130,11 @@ pub fn check(mut chk: CheckConfig, cfg: EngineConfig) -> anyhow::Result<()> {
             engine.add_tracer(Box::new(tui.clone()));
             engine.set_ui(tui);
         }
+        let cert_rx = chk.cert.is_some().then(|| {
+            let (tx, rx) = witness_channel_tracer();
+            engine.add_tracer(Box::new(tx));
+            rx
+        });
         let interrupt = install_interrupt_handler(engine.get_ctrl());
         let res = engine.check();
         engine.statistic();
@@ -134,10 +144,10 @@ pub fn check(mut chk: CheckConfig, cfg: EngineConfig) -> anyhow::Result<()> {
             }
             exit(130);
         }
-        if let Some(cert_path) = &chk.cert
+        if let (Some(cert_path), Some(cert_rx)) = (&chk.cert, cert_rx)
             && res.iter().all(|result| !result.is_unknown())
         {
-            let cert = engine.certificate(res[0]);
+            let cert = cert_rx.recv().unwrap().into_bl().unwrap();
             let cert = frontend.bl_certificate(cert);
             fs::write(cert_path, format!("{cert}")).unwrap();
         }
@@ -157,7 +167,12 @@ pub fn portfolio_main(chk: CheckConfig, cfg: PortfolioConfig) -> anyhow::Result<
     let mut frontend = frontend_from_model(&chk.model)?;
     let (ts, symbols) = frontend.ts();
     info!("origin ts has {}", ts.statistic());
-    let mut engine = Portfolio::new(ts, symbols, chk.cert.is_some(), cfg)?;
+    let mut engine = Portfolio::new(ts, symbols, cfg)?;
+    let cert_rx = chk.cert.is_some().then(|| {
+        let (tx, rx) = witness_channel_tracer();
+        engine.add_tracer(Box::new(tx));
+        rx
+    });
     if chk.ui
         && let Some(tui) = UiRenderer::new("Portfolio")
     {
@@ -171,10 +186,10 @@ pub fn portfolio_main(chk: CheckConfig, cfg: PortfolioConfig) -> anyhow::Result<
     // if interrupt.is_interrupted() {
     //     exit(130);
     // }
-    if let Some(cert_path) = &chk.cert
+    if let (Some(cert_path), Some(cert_rx)) = (&chk.cert, cert_rx)
         && res.iter().all(|result| !result.is_unknown())
     {
-        let cert = engine.certificate(res[0]);
+        let cert = cert_rx.recv().unwrap().into_bl().unwrap();
         let cert = frontend.bl_certificate(cert);
         fs::write(cert_path, format!("{cert}")).unwrap();
     }

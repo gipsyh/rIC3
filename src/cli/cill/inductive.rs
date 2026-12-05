@@ -4,7 +4,7 @@ use giputils::logger::with_log_level;
 use log::LevelFilter;
 use logicrs::{LitVvec, VarSymbols};
 use rIC3::{
-    BlEngine, Engine, McResult,
+    Engine, McResult,
     ic3::{IC3, IC3Config},
     transys::{certify::BlCex, unroll::TransysUnroll},
 };

@@ -131,9 +131,9 @@ impl BtorFrontend {
         assert_eq!(first, "sat");
         let second = lines.next().unwrap();
         assert!(second.starts_with('b'));
-        let bad_id = second[1..].parse::<usize>().unwrap();
+        let prop = second[1..].parse::<usize>().unwrap();
         let mut cex = WlCex::new();
-        cex.bad_id = bad_id;
+        cex.prop = prop;
         let mut current_frame = 0;
         let mut is_state = false;
         let mut array_values = GHashMap::new();
@@ -289,7 +289,7 @@ impl BtorFrontend {
 
     fn wl_unsafe_certificate(&mut self, mut cex: WlCex) -> Box<dyn Display> {
         self.tf.inv_trans_cex(&mut cex);
-        let mut res = vec!["sat".to_string(), format!("b{}", cex.bad_id)];
+        let mut res = vec!["sat".to_string(), format!("b{}", cex.prop)];
         for i in 0..cex.len() {
             if let Some(iv) = self.rst.init_var() {
                 cex.state[i].retain(|tv| tv.t() != iv);
