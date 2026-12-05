@@ -1,5 +1,5 @@
 use crate::{
-    BlCex, BlEngine, Engine, McResult, MpMcResult,
+    BlCex, BlEngine, Engine, EngineBase, McResult, MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
     ic3::{IC3, IC3Config},
     transys::{Transys, TransysIf, certify::Restore},
@@ -11,7 +11,11 @@ use logicrs::{Lit, LitOrdVec, LitVec, Var, VarSymbols};
 use serde::{Deserialize, Serialize};
 use std::mem::take;
 
+#[derive(Deref, DerefMut)]
 pub struct Rlive {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     #[allow(unused)]
     cfg: RliveConfig,
     ts: Transys,
@@ -149,6 +153,7 @@ impl Rlive {
             EngineConfig::parse_from("ic3 --no-pred-prop --full-bad --no-preproc".split(' '));
         let rcfg = rcfg.into_ic3().unwrap();
         Self {
+            base: EngineBase::new(),
             cfg,
             ts,
             rcfg: rcfg.clone(),

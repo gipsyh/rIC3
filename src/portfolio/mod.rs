@@ -4,19 +4,18 @@ mod ui;
 use self::lemma_mgr::LemmaMgr;
 use self::ui::PortfolioUi;
 use crate::config::{EngineConfig, EngineConfigBase, PreprocConfig, WorkerConfigs};
-use crate::tracer::{Tracer, TracerIf};
 use crate::transys::Transys;
 use crate::transys::certify::{BlCex, BlProof, Restore};
 use crate::ui::UiRenderer;
 use crate::utils::{
-    CertIpcRx, CertIpcTx, EngineCtrl, LemmaIpcRx, LemmaIpcTx, StateIpcRx, StateIpcTx,
-    install_interrupt_handler,
+    CertIpcRx, CertIpcTx, LemmaIpcRx, LemmaIpcTx, StateIpcRx, StateIpcTx, install_interrupt_handler,
 };
-use crate::{BlEngine, Engine, McBlCertificate, McResult, MpMcResult, create_bl_engine};
+use crate::{
+    BlEngine, Engine, EngineBase, McBlCertificate, McResult, MpMcResult, create_bl_engine,
+};
 use anyhow::Context;
 use clap::{Args, Parser};
 use derive_more::{Deref, DerefMut};
-use giputils::TerminateCtrl;
 use giputils::hash::GHashMap;
 use giputils::logger::with_log_level;
 use ipc_channel::TrySelectError;
@@ -31,7 +30,6 @@ use nix::unistd::Pid;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use serde::{Deserialize, Serialize};
 use std::iter;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 use std::{process::exit, sync::mpsc, thread::spawn};
 
@@ -65,7 +63,11 @@ impl Default for PortfolioConfig {
     }
 }
 
+#[derive(Deref, DerefMut)]
 pub struct Portfolio {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     ots: Transys,
     ts: Transys,
     sym: VarSymbols,
@@ -76,8 +78,6 @@ pub struct Portfolio {
     engines: Vec<Worker>,
     running: GHashMap<Pid, usize>,
     winner_idx: Option<usize>,
-    ctrl: Arc<EngineCtrl>,
-    tracer: Tracer,
     ui: Option<PortfolioUi>,
     st_recv: IpcReceiverSet,
     // state tracer id to worker id
@@ -177,6 +177,7 @@ impl Portfolio {
                 .with_context(|| format!("invalid portfolio worker `{name}`"))?;
         }
         Ok(Self {
+            base: EngineBase::new(),
             ts,
             ots,
             sym,
@@ -187,8 +188,6 @@ impl Portfolio {
             engines,
             running: GHashMap::new(),
             winner_idx: None,
-            ctrl: Arc::new(EngineCtrl::new()),
-            tracer: Tracer::new(),
             ui: None,
             st_recv: IpcReceiverSet::new().unwrap(),
             stid_to_wid: GHashMap::new(),
@@ -443,14 +442,6 @@ impl Engine for Portfolio {
         }
     }
 
-    fn add_tracer(&mut self, tracer: Box<dyn TracerIf>) {
-        self.tracer.add_tracer(tracer);
-    }
-
-    fn get_ctrl(&self) -> Arc<dyn TerminateCtrl> {
-        self.ctrl.clone()
-    }
-
     fn set_ui(&mut self, renderer: UiRenderer) {
         self.ui = Some(PortfolioUi::new(
             renderer,
@@ -480,13 +471,16 @@ pub struct LightPortfolioConfig {
     pub time_limit: Option<usize>,
 }
 
+#[derive(Deref, DerefMut)]
 pub struct LightPortfolio {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     ts: Transys,
     sym: VarSymbols,
     cfg: LightPortfolioConfig,
     ecfgs: Vec<EngineConfig>,
     engines: Vec<Box<dyn BlEngine>>,
-    ctrl: Arc<EngineCtrl>,
 }
 
 impl LightPortfolio {
@@ -497,12 +491,12 @@ impl LightPortfolio {
         ecfgs: Vec<EngineConfig>,
     ) -> Self {
         Self {
+            base: EngineBase::new(),
             cfg,
             ecfgs,
             ts,
             sym,
             engines: Vec::new(),
-            ctrl: Arc::new(EngineCtrl::new()),
         }
     }
 }
@@ -567,9 +561,5 @@ impl Engine for LightPortfolio {
             res
         })
         .into()
-    }
-
-    fn get_ctrl(&self) -> Arc<dyn TerminateCtrl> {
-        self.ctrl.clone()
     }
 }

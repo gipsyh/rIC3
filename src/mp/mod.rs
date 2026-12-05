@@ -1,12 +1,8 @@
-use std::sync::Arc;
-
 use crate::{
-    BlEngine, Engine, MpMcResult,
+    BlEngine, Engine, EngineBase, MpMcResult,
     config::{EngineConfigBase, PreprocConfig},
     ic3::{IC3, IC3Config},
-    tracer::{Tracer, TracerIf},
     transys::{Transys, certify::Restore},
-    utils::EngineCtrl,
 };
 use clap::{ArgAction, Args};
 use derive_more::{Deref, DerefMut};
@@ -40,16 +36,18 @@ impl MultiPropConfig {
     }
 }
 
+#[derive(Deref, DerefMut)]
 pub struct MultiProp {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     // ots: Transys,
     ts: Transys,
     // rst: Restore,
     ic3: Vec<IC3>,
     ic3_cfg: IC3Config,
-    tracer: Tracer,
     parallel: bool,
     results: MpMcResult,
-    ctrl: Arc<EngineCtrl>,
 }
 
 impl MultiProp {
@@ -67,15 +65,14 @@ impl MultiProp {
         ic3_cfg.preproc.scorr = false;
         let parallel = cfg.parallel;
         Self {
+            base: EngineBase::new(),
             // ots,
             results: MpMcResult::new(ts.bad.len()),
             ts,
             // rst,
             ic3: Vec::new(),
             ic3_cfg,
-            tracer: Tracer::new(),
             parallel,
-            ctrl: Arc::new(EngineCtrl::new()),
         }
     }
 }
@@ -110,14 +107,6 @@ impl Engine for MultiProp {
             }
         }
         self.results.clone()
-    }
-
-    fn add_tracer(&mut self, tracer: Box<dyn TracerIf>) {
-        self.tracer.add_tracer(tracer);
-    }
-
-    fn get_ctrl(&self) -> Arc<dyn giputils::TerminateCtrl> {
-        self.ctrl.clone()
     }
 }
 

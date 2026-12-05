@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     bmc::{BMC, BMCConfig},
-    tracer::{StateTracerIf, state_channel_tracer},
+    tracer::{StateTracerIf, TracerIf, state_channel_tracer},
 };
 
 /// Two-bit counter from zero; bad when equal to `bad`.

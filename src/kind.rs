@@ -1,7 +1,6 @@
 use crate::{
-    BlCex, BlEngine, BlProof, Engine, McResult, MpMcResult,
+    BlCex, BlEngine, BlProof, Engine, EngineBase, McResult, MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
-    tracer::{Tracer, TracerIf},
     transys::{Transys, TransysIf, certify::Restore, nodep::NoDepTransys, unroll::TransysUnroll},
     utils::EngineCtrl,
 };
@@ -65,7 +64,11 @@ impl KindConfig {
     }
 }
 
+#[derive(Deref, DerefMut)]
 pub struct Kind {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     uts: TransysUnroll<NoDepTransys>,
     cfg: KindConfig,
     solver: Box<dyn Satif>,
@@ -74,8 +77,6 @@ pub struct Kind {
     ots: Transys,
     _ts: Box<NoDepTransys>,
     rst: Restore,
-    tracer: Tracer,
-    ctrl: Arc<KindCtrl>,
 }
 
 struct KindCtrl {
@@ -122,7 +123,14 @@ impl Kind {
         }
         let mut solver: Box<dyn Satif> = Box::new(cadical::CaDiCaL::new());
         let solver_ctrl = solver.get_terminate_ctrl();
+        let ctrl = Arc::new(KindCtrl {
+            base: EngineCtrl::new(),
+            solver: Mutex::new(solver_ctrl),
+        });
+        let mut base = EngineBase::default();
+        base.ctrl = ctrl;
         Self {
+            base,
             uts,
             cfg,
             solver,
@@ -131,11 +139,6 @@ impl Kind {
             ots,
             _ts: ts,
             rst,
-            tracer: Tracer::new(),
-            ctrl: Arc::new(KindCtrl {
-                base: EngineCtrl::new(),
-                solver: Mutex::new(solver_ctrl),
-            }),
         }
     }
 
@@ -206,14 +209,6 @@ impl Engine for Kind {
         }
         info!("kind reached bound {}, stopping search", self.cfg.end);
         McResult::Unknown(Some(self.cfg.end)).into()
-    }
-
-    fn add_tracer(&mut self, tracer: Box<dyn TracerIf>) {
-        self.tracer.add_tracer(tracer);
-    }
-
-    fn get_ctrl(&self) -> Arc<dyn TerminateCtrl> {
-        self.ctrl.clone()
     }
 }
 

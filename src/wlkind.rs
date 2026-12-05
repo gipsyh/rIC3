@@ -1,18 +1,14 @@
 use crate::{
-    Engine, McResult, MpMcResult, WlCex, WlEngine, WlProof,
+    Engine, EngineBase, McResult, MpMcResult, WlCex, WlEngine, WlProof,
     config::EngineConfigBase,
-    tracer::{Tracer, TracerIf},
     wltransys::{WlTransys, unroll::WlTransysUnroll},
 };
 use clap::Args;
 use derive_more::{Deref, DerefMut};
-use giputils::{TerminateCtrl, hash::GHashMap};
+use giputils::hash::GHashMap;
 use log::info;
 use logicrs::fol::{FolOp, Sort, Term};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-
-use crate::wlbmc::WlCtrl;
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize, Deref, DerefMut)]
 pub struct WlKindConfig {
@@ -20,15 +16,17 @@ pub struct WlKindConfig {
     pub base: EngineConfigBase,
 }
 
+#[derive(Deref, DerefMut)]
 pub struct WlKind {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     uts: WlTransysUnroll,
     cfg: WlKindConfig,
     solver: bitwuzla::Bitwuzla,
     solver_trans_k: usize,
     solver_bad_k: usize,
     owts: WlTransys,
-    tracer: Tracer,
-    ctrl: Arc<WlCtrl>,
 }
 
 impl WlKind {
@@ -38,14 +36,13 @@ impl WlKind {
         let uts = WlTransysUnroll::new(wts);
         let solver = bitwuzla::Bitwuzla::new();
         Self {
+            base: EngineBase::new(),
             uts,
             cfg,
             solver,
             solver_trans_k: 0,
             solver_bad_k: 0,
             owts,
-            tracer: Tracer::new(),
-            ctrl: Arc::new(WlCtrl::default()),
         }
     }
 
@@ -109,14 +106,6 @@ impl Engine for WlKind {
         }
         info!("kind reached bound {}, stopping search", self.cfg.end);
         McResult::Unknown(Some(self.cfg.end)).into()
-    }
-
-    fn add_tracer(&mut self, tracer: Box<dyn TracerIf>) {
-        self.tracer.add_tracer(tracer);
-    }
-
-    fn get_ctrl(&self) -> Arc<dyn TerminateCtrl> {
-        self.ctrl.clone()
     }
 }
 

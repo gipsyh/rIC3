@@ -273,8 +273,8 @@ impl IC3 {
     }
 
     pub(super) fn add_inf_lemma(&mut self, lemma: LitVec) {
-        self.tracer
-            .trace_lemma(&!lemma.filter_map(|l| self.rst.try_restore(l)), None);
+        let restored = !lemma.filter_map(|l| self.rst.try_restore(l));
+        self.tracer.trace_lemma(&restored, None);
         let lemma = LitOrdVec::new(lemma);
         assert!(self.frame.trivial_contained(None, &lemma).is_none());
         let lastf = self.frame.frames.last_mut().unwrap();

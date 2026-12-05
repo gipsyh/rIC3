@@ -1,17 +1,17 @@
 mod schd;
 
 use crate::{
-    BlEngine, Engine, McBlCertificate, McResult, MpMcResult,
+    BlEngine, Engine, EngineBase, McBlCertificate, McResult, MpMcResult,
     config::{EngineConfigBase, PreprocConfig, WorkerConfigs},
     ic3::{IC3, IC3Config},
     polynexus::schd::Scheduler,
-    tracer::{StateTracerIf, Tracer, TracerIf},
+    tracer::{StateTracerIf, TracerIf},
     transys::{Transys, certify::Restore},
-    utils::{EngineCtrl, StateIpcRx, StateIpcTx},
+    utils::{StateIpcRx, StateIpcTx},
 };
 use clap::Args;
 use derive_more::{Deref, DerefMut};
-use giputils::{TerminateCtrl, hash::GHashMap};
+use giputils::hash::GHashMap;
 use ipc_channel::{
     TrySelectError,
     ipc::{self, IpcOneShotServer, IpcReceiver, IpcReceiverSet, IpcSelectionResult, IpcSender},
@@ -29,7 +29,6 @@ use nix::{
 use serde::{Deserialize, Serialize};
 use std::{
     process::exit,
-    sync::Arc,
     thread,
     time::{Duration, Instant},
 };
@@ -63,14 +62,16 @@ struct RunningWorker {
     prop: usize,
 }
 
+#[derive(Deref, DerefMut)]
 pub struct PolyNexus {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     #[allow(unused)]
     cfg: PolyNexusConfig,
     // ots: Transys,
     ts: Transys,
     rst: Restore,
-    tracer: Tracer,
-    ctrl: Arc<EngineCtrl>,
     results: MpMcResult,
     certs: Vec<Option<McBlCertificate>>,
 }
@@ -84,12 +85,11 @@ impl PolyNexus {
         ts.remove_gate_init(&mut rst);
         let num_props = ts.bad.len();
         Self {
+            base: EngineBase::new(),
             cfg,
             // ots,
             ts,
             rst,
-            tracer: Tracer::new(),
-            ctrl: Arc::new(EngineCtrl::new()),
             results,
             certs: vec![None; num_props],
         }
@@ -434,14 +434,6 @@ impl StateTracerIf for PropTracerBridge {
 impl Engine for PolyNexus {
     fn check(&mut self) -> MpMcResult {
         self.run()
-    }
-
-    fn add_tracer(&mut self, tracer: Box<dyn TracerIf>) {
-        self.tracer.add_tracer(tracer);
-    }
-
-    fn get_ctrl(&self) -> Arc<dyn TerminateCtrl> {
-        self.ctrl.clone()
     }
 }
 

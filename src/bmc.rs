@@ -1,7 +1,7 @@
 use crate::{
-    BlCex, BlEngine, Engine, McResult, MpMcResult,
+    BlCex, BlEngine, Engine, EngineBase, McResult, MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
-    tracer::{ExtractorIf, Tracer, TracerIf},
+    tracer::ExtractorIf,
     transys::{Transys, TransysIf, certify::Restore, nodep::NoDepTransys, unroll::TransysUnroll},
     utils::EngineCtrl,
 };
@@ -49,7 +49,11 @@ impl Default for BMCConfig {
     }
 }
 
+#[derive(Deref, DerefMut)]
 pub struct BMC {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     _ts: Box<NoDepTransys>,
     uts: TransysUnroll<NoDepTransys>,
     cfg: BMCConfig,
@@ -58,15 +62,14 @@ pub struct BMC {
     rst: Restore,
     step: usize,
     rng: StdRng,
-    tracer: Tracer,
     extractor: Option<Box<dyn ExtractorIf>>,
     invariant: Vec<LitVec>,
-    ctrl: Arc<BmcCtrl>,
+    solver_ctrl: Arc<Mutex<Box<dyn TerminateCtrl>>>,
 }
 
 struct BmcCtrl {
     base: EngineCtrl,
-    solver: Mutex<Box<dyn TerminateCtrl>>,
+    solver: Arc<Mutex<Box<dyn TerminateCtrl>>>,
 }
 
 impl TerminateCtrl for BmcCtrl {
@@ -99,14 +102,21 @@ impl BMC {
             Box::new(cadical::CaDiCaL::new())
         };
         solver.set_seed(rng.random());
-        let solver_ctrl = solver.get_terminate_ctrl();
+        let solver_ctrl = Arc::new(Mutex::new(solver.get_terminate_ctrl()));
+        let ctrl = Arc::new(BmcCtrl {
+            base: EngineCtrl::new(),
+            solver: solver_ctrl.clone(),
+        });
         ts.load_init(solver.as_mut());
         let step = if cfg.dyn_step {
             (10_000_000 / (*ts.max_var() as usize + ts.rel.clauses().len())).max(1)
         } else {
             cfg.step as usize
         };
+        let mut base = EngineBase::default();
+        base.ctrl = ctrl;
         Self {
+            base,
             _ts: ts,
             uts,
             step,
@@ -115,13 +125,9 @@ impl BMC {
             solver_k: 0,
             rst,
             rng,
-            tracer: Tracer::new(),
             extractor: None,
             invariant: Vec::new(),
-            ctrl: Arc::new(BmcCtrl {
-                base: EngineCtrl::new(),
-                solver: Mutex::new(solver_ctrl),
-            }),
+            solver_ctrl,
         }
     }
 
@@ -153,7 +159,7 @@ impl BMC {
     }
 
     fn reset_solver(&mut self) {
-        let mut solver_ctrl = self.ctrl.solver.lock().unwrap();
+        let mut solver_ctrl = self.solver_ctrl.lock().unwrap();
         self.solver = if self.cfg.kissat {
             Box::new(kissat::Kissat::new())
         } else {
@@ -220,16 +226,8 @@ impl Engine for BMC {
         McResult::Unknown(Some(self.cfg.end)).into()
     }
 
-    fn add_tracer(&mut self, tracer: Box<dyn TracerIf>) {
-        self.tracer.add_tracer(tracer);
-    }
-
     fn set_extractor(&mut self, extractor: Box<dyn ExtractorIf>) {
         self.extractor = Some(extractor);
-    }
-
-    fn get_ctrl(&self) -> Arc<dyn TerminateCtrl> {
-        self.ctrl.clone()
     }
 }
 

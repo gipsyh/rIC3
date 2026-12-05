@@ -2,11 +2,9 @@ mod uf;
 
 use self::uf::Uf;
 use crate::{
-    BlEngine, Engine, MpMcResult, WlCex, WlEngine, WlProof,
+    BlEngine, Engine, EngineBase, MpMcResult, WlCex, WlEngine, WlProof,
     config::EngineConfigBase,
     ic3::{IC3, IC3Config},
-    tracer::{Tracer, TracerIf},
-    utils::EngineCtrl,
     wltransys::{WlTransys, bitblast::BitblastMap},
 };
 use clap::Args;
@@ -23,12 +21,14 @@ pub struct CegarConfig {
     pub base: EngineConfigBase,
 }
 
+#[derive(Deref, DerefMut)]
 pub struct Cegar {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     cfg: CegarConfig,
     abstractor: Option<Box<dyn CegarAbstractor>>,
     model: ActiveModel,
-    tracer: Tracer,
-    ctrl: Arc<EngineCtrl>,
     start: Instant,
 }
 
@@ -42,15 +42,14 @@ impl Cegar {
     pub fn new(cfg: CegarConfig, wts: WlTransys) -> Self {
         let mut abstractor: Box<dyn CegarAbstractor> = Box::new(Uf::new(wts));
         let abstract_wts = abstractor.abstract_wts();
-        let ctrl = Arc::new(EngineCtrl::new());
+        let base = EngineBase::new();
         let start = Instant::now();
-        let model = Self::build_model(&cfg, abstract_wts, &ctrl, start);
+        let model = Self::build_model(&cfg, abstract_wts, &base.ctrl, start);
         Self {
+            base,
             cfg,
             abstractor: Some(abstractor),
             model,
-            tracer: Tracer::new(),
-            ctrl,
             start,
         }
     }
@@ -60,7 +59,7 @@ impl Cegar {
     fn build_model(
         cfg: &CegarConfig,
         wts: WlTransys,
-        ctrl: &Arc<EngineCtrl>,
+        ctrl: &Arc<dyn TerminateCtrl>,
         start: Instant,
     ) -> ActiveModel {
         let (ts, bb_map) = wts.bitblast_to_ts();
@@ -104,16 +103,8 @@ impl Engine for Cegar {
         }
     }
 
-    fn add_tracer(&mut self, tracer: Box<dyn TracerIf>) {
-        self.tracer.add_tracer(tracer);
-    }
-
     fn statistic(&mut self) {
         self.model.ic3.statistic();
-    }
-
-    fn get_ctrl(&self) -> Arc<dyn TerminateCtrl> {
-        self.ctrl.clone()
     }
 }
 

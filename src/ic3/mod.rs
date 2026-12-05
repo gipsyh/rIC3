@@ -1,14 +1,12 @@
 use crate::{
-    BlCex, BlEngine, BlProof, Engine, McResult, MpMcResult,
+    BlCex, BlEngine, BlProof, Engine, EngineBase, McResult, MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
     gipsat::{SolverStatistic, TransysSolver},
     ic3::{block::BlockResult, localabs::LocalAbs, predprop::PredProp},
-    tracer::{Tracer, TracerIf},
     transys::{
         Transys, TransysCtx, TransysIf, certify::Restore, lift::TsLift, unroll::TransysUnroll,
     },
     ui::UiRenderer,
-    utils::EngineCtrl,
 };
 use activity::Activity;
 use clap::{ArgAction, Args, Parser};
@@ -158,7 +156,11 @@ impl IC3Config {
     }
 }
 
+#[derive(Deref, DerefMut)]
 pub struct IC3 {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     cfg: IC3Config,
     ts: Grc<Transys>,
     #[allow(unused)]
@@ -181,10 +183,8 @@ pub struct IC3 {
 
     rng: StdRng,
     filog: IntervalLogger,
-    tracer: Tracer,
     /// Largest depth shown to have no counterexample.
     completed_depth: Option<usize>,
-    ctrl: Arc<EngineCtrl>,
     renderer: Option<UiRenderer>,
 }
 
@@ -289,6 +289,7 @@ impl IC3 {
         let localabs = LocalAbs::new(&ts, &cfg);
         let mab = mab::CtxMab::new(cfg.mab_alpha, cfg.mab_lambda);
         Self {
+            base: EngineBase::new(),
             cfg,
             ts,
             symbols,
@@ -309,9 +310,7 @@ impl IC3 {
             mab,
             rng,
             filog: Default::default(),
-            tracer: Tracer::new(),
             completed_depth: None,
-            ctrl: Arc::new(EngineCtrl::new()),
             renderer: None,
         }
     }
@@ -325,7 +324,7 @@ impl IC3 {
 
     /// Replaces the termination control, so that an engine wrapping several IC3
     /// instances can stop any of them through one handle.
-    pub fn set_ctrl(&mut self, ctrl: Arc<EngineCtrl>) {
+    pub fn set_ctrl(&mut self, ctrl: Arc<dyn TerminateCtrl>) {
         self.ctrl = ctrl;
     }
 }
@@ -396,10 +395,6 @@ impl Engine for IC3 {
         }
     }
 
-    fn add_tracer(&mut self, tracer: Box<dyn TracerIf>) {
-        self.tracer.add_tracer(tracer);
-    }
-
     fn set_ui(&mut self, renderer: UiRenderer) {
         self.renderer = Some(renderer);
     }
@@ -420,10 +415,6 @@ impl Engine for IC3 {
             });
         info!("{statistic:#?}");
         info!("{:#?}", self.statistic);
-    }
-
-    fn get_ctrl(&self) -> Arc<dyn TerminateCtrl> {
-        self.ctrl.clone()
     }
 }
 

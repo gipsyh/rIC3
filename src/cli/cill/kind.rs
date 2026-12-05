@@ -2,7 +2,7 @@ use std::ops::Deref;
 
 use logicrs::{Lit, LitVec, LitVvec, Var, VarRange, satif::Satif};
 use rIC3::{
-    BlEngine, Engine, McResult, MpMcResult,
+    BlEngine, Engine, EngineBase, McResult, MpMcResult,
     transys::{
         Transys, TransysIf,
         certify::{BlCex, BlProof, Restore},
@@ -10,7 +10,11 @@ use rIC3::{
     },
 };
 
+#[derive(derive_more::Deref, derive_more::DerefMut)]
 pub struct CIllKind {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     prop: usize,
     uts: TransysUnroll<Transys>,
     _ts: Box<Transys>,
@@ -33,6 +37,7 @@ impl CIllKind {
         uts.enable_simple_path();
         let solver: Box<dyn Satif> = Box::new(kissat::Kissat::new());
         Self {
+            base: EngineBase::new(),
             prop,
             uts,
             _ts: ts,

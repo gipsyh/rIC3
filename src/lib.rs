@@ -21,11 +21,12 @@ pub mod wltransys;
 
 use crate::{
     config::EngineConfig,
-    tracer::{ExtractorIf, TracerIf},
+    tracer::{ExtractorIf, Tracer, TracerIf},
     transys::{
         Transys,
         certify::{BlCex, BlProof},
     },
+    utils::EngineCtrl,
     wltransys::{
         WlTransys,
         cert::{WlCex, WlProof},
@@ -34,7 +35,10 @@ use crate::{
 use enum_as_inner::EnumAsInner;
 use giputils::TerminateCtrl;
 use serde::{Deserialize, Serialize};
-use std::{ops::BitOr, sync::Arc};
+use std::{
+    ops::{BitOr, Deref, DerefMut},
+    sync::Arc,
+};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, EnumAsInner)]
 pub enum McResult {
@@ -107,6 +111,15 @@ impl FromIterator<McResult> for MpMcResult {
     }
 }
 
+#[derive(Clone, Debug, Default, EnumAsInner)]
+pub enum McState {
+    #[default]
+    Waiting,
+    /// Verifying at depth
+    Running(usize),
+    Finished(MpMcResult),
+}
+
 #[derive(Clone, Debug, EnumAsInner, Serialize, Deserialize)]
 pub enum McBlCertificate {
     UNSAT(BlProof),
@@ -119,11 +132,31 @@ pub enum McWlCertificate {
     SAT(WlCex),
 }
 
-pub trait Engine: Send {
+pub struct EngineBase {
+    pub tracer: Tracer,
+    pub ctrl: Arc<dyn TerminateCtrl>,
+}
+
+impl EngineBase {
+    pub fn new() -> Self {
+        Self {
+            tracer: Tracer::new(),
+            ctrl: Arc::new(EngineCtrl::new()),
+        }
+    }
+}
+
+impl Default for EngineBase {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub trait Engine: Send + Deref<Target = EngineBase> + DerefMut {
     fn check(&mut self) -> MpMcResult;
 
-    fn add_tracer(&mut self, _tracer: Box<dyn TracerIf>) {
-        panic!("unsupport add tracer");
+    fn add_tracer(&mut self, tracer: Box<dyn TracerIf>) {
+        self.tracer.add_tracer(tracer);
     }
 
     fn set_extractor(&mut self, _extractor: Box<dyn ExtractorIf>) {}
@@ -133,7 +166,7 @@ pub trait Engine: Send {
     fn statistic(&mut self) {}
 
     fn get_ctrl(&self) -> Arc<dyn TerminateCtrl> {
-        panic!("unsupport get_ctrl");
+        self.ctrl.clone()
     }
 }
 

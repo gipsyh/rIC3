@@ -1,35 +1,13 @@
 use crate::{
-    Engine, McResult, MpMcResult, WlCex, WlEngine,
+    Engine, EngineBase, McResult, MpMcResult, WlCex, WlEngine,
     config::EngineConfigBase,
-    tracer::{Tracer, TracerIf},
     wltransys::{WlTransys, unroll::WlTransysUnroll},
 };
 use clap::Args;
 use derive_more::{Deref, DerefMut};
-use giputils::{TerminateCtrl, hash::GHashMap};
+use giputils::hash::GHashMap;
 use log::info;
 use serde::{Deserialize, Serialize};
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
-
-/// Terminate control of the word-level engines: bitwuzla has no terminate hook in `smtif-bitwuzla`, so the flag is
-/// polled between bounds (as `Kind`/`BMC` do before every solve) and `check` returns the last completed bound.
-#[derive(Default)]
-pub(crate) struct WlCtrl {
-    terminated: AtomicBool,
-}
-
-impl TerminateCtrl for WlCtrl {
-    fn terminate(&self) {
-        self.terminated.store(true, Ordering::Relaxed);
-    }
-
-    fn is_terminated(&self) -> bool {
-        self.terminated.load(Ordering::Relaxed)
-    }
-}
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize, Deref, DerefMut)]
 pub struct WlBMCConfig {
@@ -37,15 +15,17 @@ pub struct WlBMCConfig {
     pub base: EngineConfigBase,
 }
 
+#[derive(Deref, DerefMut)]
 pub struct WlBMC {
+    #[deref]
+    #[deref_mut]
+    pub base: EngineBase,
     cfg: WlBMCConfig,
     #[allow(unused)]
     owts: WlTransys,
     uts: WlTransysUnroll,
     solver: bitwuzla::Bitwuzla,
     solver_k: usize,
-    tracer: Tracer,
-    ctrl: Arc<WlCtrl>,
 }
 
 impl WlBMC {
@@ -58,13 +38,12 @@ impl WlBMC {
             solver.assert(&l.teq(i));
         }
         Self {
+            base: EngineBase::new(),
             cfg,
             owts,
             uts,
             solver,
             solver_k: 0,
-            tracer: Tracer::new(),
-            ctrl: Arc::new(WlCtrl::default()),
         }
     }
 
@@ -96,14 +75,6 @@ impl Engine for WlBMC {
         }
         info!("bmc reached bound {}, stopping search", self.cfg.end);
         McResult::Unknown(Some(self.cfg.end)).into()
-    }
-
-    fn add_tracer(&mut self, tracer: Box<dyn TracerIf>) {
-        self.tracer.add_tracer(tracer);
-    }
-
-    fn get_ctrl(&self) -> Arc<dyn TerminateCtrl> {
-        self.ctrl.clone()
     }
 }
 
