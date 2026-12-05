@@ -1,5 +1,5 @@
 use crate::{
-    Engine, EngineBase, McResult, MpMcResult, WlCex, WlEngine, WlProof,
+    Engine, EngineBase, McResult, McState, MpMcResult, WlCex, WlEngine, WlProof,
     config::EngineConfigBase,
     wltransys::{WlTransys, unroll::WlTransysUnroll},
 };
@@ -77,16 +77,17 @@ impl Engine for WlKind {
         );
         for k in 0..=self.cfg.end {
             if self.ctrl.is_terminated() {
-                return self.result.clone();
+                return self.finish_checking();
             }
+            self.tracer.trace_state(0, McState::Running(Some(k)));
             self.uts.unroll_to(k);
             self.load_trans_to(k);
             if k > 0 {
                 self.load_bad_to(k - 1);
                 let bad_at_k = self.uts.next(&self.uts.ts.bad[0], k);
                 if !self.solver.solve(&[bad_at_k]) {
-                    self.update_result(0, McResult::UNSAT);
-                    return self.result.clone();
+                    self.set_result(0, McResult::UNSAT);
+                    return self.finish_checking();
                 }
             }
 
@@ -98,13 +99,13 @@ impl Engine for WlKind {
             assump.push(bad_at_k);
 
             if self.solver.solve(&assump) {
-                self.update_result(0, McResult::SAT(k));
-                return self.result.clone();
+                self.set_result(0, McResult::SAT(k));
+                return self.finish_checking();
             }
-            self.update_result(0, McResult::Unknown(Some(k)));
+            self.set_result(0, McResult::Unknown(Some(k)));
         }
         info!("kind reached bound {}, stopping search", self.cfg.end);
-        self.result.clone()
+        self.finish_checking()
     }
 }
 

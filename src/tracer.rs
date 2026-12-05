@@ -1,5 +1,5 @@
 use crate::{
-    McBlCertificate, McResult,
+    McBlCertificate, McResult, McState,
     utils::{LemmaIpcRx, LemmaIpcTx, StateIpcTx},
 };
 use derive_more::Deref;
@@ -12,8 +12,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 pub trait TracerIf: Sync + Send + CastFrom {}
 
 pub trait StateTracerIf: TracerIf {
-    /// Trace a result. prop is None for all properties, Some(id) for a specific property.
-    fn trace_state(&mut self, _prop: Option<usize>, _res: McResult) {}
+    fn trace_state(&mut self, _prop: usize, _state: McState) {}
 }
 
 pub trait CertTracerIf: TracerIf {
@@ -27,20 +26,20 @@ pub trait LemmaTracerIf: TracerIf {
 }
 
 /// Sender part of state channel tracer
-pub struct StateChannelTracerSx(Sender<(Option<usize>, McResult)>);
+pub struct StateChannelTracerSx(Sender<(usize, McState)>);
 
 impl TracerIf for StateChannelTracerSx {}
 
 #[intertrait::cast_to]
 impl StateTracerIf for StateChannelTracerSx {
-    fn trace_state(&mut self, prop: Option<usize>, res: McResult) {
-        let _ = self.0.send((prop, res));
+    fn trace_state(&mut self, prop: usize, state: McState) {
+        let _ = self.0.send((prop, state));
     }
 }
 
 /// Receiver part of state channel tracer
 #[derive(Deref)]
-pub struct StateChannelTracerRx(Receiver<(Option<usize>, McResult)>);
+pub struct StateChannelTracerRx(Receiver<(usize, McState)>);
 
 /// Create a state channel tracer pair (sender, receiver)
 pub fn state_channel_tracer() -> (StateChannelTracerSx, StateChannelTracerRx) {
@@ -95,9 +94,9 @@ impl Tracer {
         }
     }
 
-    pub fn trace_state(&mut self, prop: Option<usize>, res: McResult) {
+    pub fn trace_state(&mut self, prop: usize, state: McState) {
         for t in self.state.iter_mut() {
-            t.trace_state(prop, res);
+            t.trace_state(prop, state);
         }
     }
 
@@ -116,28 +115,12 @@ impl Tracer {
 
 pub struct LogTracer {
     name: String,
-    unknown: Option<usize>,
 }
 
 impl LogTracer {
     pub fn new(name: &str) -> Self {
         Self {
             name: name.to_string(),
-            unknown: None,
-        }
-    }
-
-    pub fn update_unknow(&mut self, d: usize) -> bool {
-        match self.unknown {
-            None if d == 0 => {
-                self.unknown = Some(d);
-                true
-            }
-            Some(l) if d == l + 1 => {
-                self.unknown = Some(d);
-                true
-            }
-            _ => false,
         }
     }
 }
@@ -146,18 +129,29 @@ impl TracerIf for LogTracer {}
 
 #[intertrait::cast_to]
 impl StateTracerIf for LogTracer {
-    fn trace_state(&mut self, _prop: Option<usize>, res: McResult) {
-        match res {
-            McResult::UNSAT => info!("{} proved the property", self.name),
-            McResult::SAT(d) => info!("{} found a counterexample at depth {d}", self.name),
-            McResult::Unknown(Some(d)) => {
-                if self.update_unknow(d) {
-                    info!("{} found no counterexample up to depth {d}", self.name)
-                } else {
-                    info!("{} found no counterexample at exact depth {d}", self.name)
+    fn trace_state(&mut self, prop: usize, state: McState) {
+        match state {
+            McState::Waiting => (),
+            McState::Running(Some(d)) => info!("{} checking prop {prop} at bound {d}", self.name),
+            McState::Running(None) => info!("{} checking prop {prop}", self.name),
+            McState::Finished(res) => match res {
+                McResult::UNSAT => info!("{} proved prop {prop}", self.name),
+                McResult::SAT(d) => {
+                    info!(
+                        "{} found a counterexample for prop {prop} at depth {d}",
+                        self.name
+                    )
                 }
-            }
-            _ => (),
+                McResult::Unknown(Some(d)) => {
+                    info!(
+                        "{} finished prop {prop} with unknown at bound {d}",
+                        self.name
+                    )
+                }
+                McResult::Unknown(None) => {
+                    info!("{} finished prop {prop} with unknown", self.name)
+                }
+            },
         }
     }
 }
@@ -166,8 +160,8 @@ impl TracerIf for StateIpcTx {}
 
 #[intertrait::cast_to]
 impl StateTracerIf for StateIpcTx {
-    fn trace_state(&mut self, prop: Option<usize>, res: McResult) {
-        let _ = self.send((prop, res));
+    fn trace_state(&mut self, prop: usize, state: McState) {
+        let _ = self.send((prop, state));
     }
 }
 

@@ -2,7 +2,7 @@ use std::ops::Deref;
 
 use logicrs::{Lit, LitVec, LitVvec, Var, VarRange, satif::Satif};
 use rIC3::{
-    BlEngine, Engine, EngineBase, McResult, MpMcResult,
+    BlEngine, Engine, EngineBase, McResult, McState, MpMcResult,
     transys::{
         Transys, TransysIf,
         certify::{BlCex, BlProof, Restore},
@@ -92,6 +92,7 @@ impl CIllKind {
 impl Engine for CIllKind {
     fn check(&mut self) -> MpMcResult {
         let k = 3;
+        self.tracer.trace_state(0, McState::Running(Some(k)));
         self.uts.unroll_to(k);
         self.load_trans_to(k);
         self.load_cex_assume();
@@ -100,11 +101,11 @@ impl Engine for CIllKind {
         self.solver.add_clause(&[bad]);
         let res = self.solver.solve(&[]);
         if !res {
-            self.update_result(0, McResult::UNSAT);
-            return self.result.clone();
+            self.set_result(0, McResult::UNSAT);
+            return self.finish_checking();
         }
-        self.update_result(0, McResult::Unknown(Some(k)));
-        self.result.clone()
+        self.set_result(0, McResult::Unknown(Some(k)));
+        self.finish_checking()
     }
 }
 

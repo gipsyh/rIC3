@@ -1,5 +1,5 @@
 use crate::{
-    BlEngine, Engine, EngineBase, MpMcResult,
+    BlEngine, Engine, EngineBase, McState, MpMcResult,
     config::{EngineConfigBase, PreprocConfig},
     ic3::{IC3, IC3Config},
     transys::{Transys, certify::Restore},
@@ -78,6 +78,9 @@ impl MultiProp {
 
 impl Engine for MultiProp {
     fn check(&mut self) -> MpMcResult {
+        for i in 0..self.ts.bad.len() {
+            self.tracer.trace_state(i, McState::Running(None));
+        }
         if self.parallel {
             let results: Vec<_> = with_log_level(LevelFilter::Warn, || {
                 (0..self.ts.bad.len())
@@ -93,7 +96,7 @@ impl Engine for MultiProp {
             });
             for (bad, (ic3, result)) in results.into_iter().enumerate() {
                 self.ic3.push(ic3);
-                self.update_result(bad, result);
+                self.set_result(bad, result);
             }
         } else {
             for i in 0..self.ts.bad.len() {
@@ -102,10 +105,10 @@ impl Engine for MultiProp {
                 let mut ic3 = IC3::new(cfg, self.ts.clone(), VarSymbols::default());
                 let result = ic3.check()[0];
                 self.ic3.push(ic3);
-                self.update_result(i, result);
+                self.set_result(i, result);
             }
         }
-        self.result.clone()
+        self.finish_checking()
     }
 }
 

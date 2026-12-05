@@ -1,11 +1,10 @@
 mod schd;
 
 use crate::{
-    BlEngine, Engine, EngineBase, McBlCertificate, McResult, MpMcResult,
+    BlEngine, Engine, EngineBase, McBlCertificate, McResult, McState, MpMcResult,
     config::{EngineConfigBase, PreprocConfig, WorkerConfigs},
     ic3::{IC3, IC3Config},
     polynexus::schd::Scheduler,
-    tracer::{StateTracerIf, TracerIf},
     transys::{Transys, certify::Restore},
     utils::{StateIpcRx, StateIpcTx},
 };
@@ -110,7 +109,7 @@ impl PolyNexus {
         state_recv: &mut IpcReceiverSet,
         done_recv: &mut IpcReceiverSet,
         running: &mut GHashMap<Pid, RunningWorker>,
-        state_ids: &mut GHashMap<u64, Pid>,
+        state_ids: &mut GHashMap<u64, usize>,
         done_ids: &mut GHashMap<u64, Pid>,
     ) {
         // Mach port rights are not inherited across fork on macOS. Create
@@ -123,7 +122,7 @@ impl PolyNexus {
                 let state_id = state_recv.add(state_rx).unwrap();
                 let done_id = done_recv.add(done_rx).unwrap();
                 running.insert(pid, RunningWorker { prop });
-                state_ids.insert(state_id, pid);
+                state_ids.insert(state_id, prop);
                 done_ids.insert(done_id, pid);
                 info!("start polynexus worker p{prop}");
             }
@@ -149,7 +148,7 @@ impl PolyNexus {
         // directly, matching the portfolio worker isolation strategy.
         let ts = unsafe { std::ptr::read(ts) };
         let mut ic3 = IC3::new(cfg, ts, VarSymbols::default());
-        ic3.add_tracer(Box::new(PropTracerBridge { prop, tx: state_tx }));
+        ic3.add_tracer(Box::new(state_tx));
         let result = ic3.check()[0];
         let cert = match result {
             McResult::UNSAT => Some(McBlCertificate::UNSAT(ic3.proof())),
@@ -227,7 +226,7 @@ impl PolyNexus {
         state_recv: &mut IpcReceiverSet,
         done_recv: &mut IpcReceiverSet,
         running: &mut GHashMap<Pid, RunningWorker>,
-        state_ids: &mut GHashMap<u64, Pid>,
+        state_ids: &mut GHashMap<u64, usize>,
         done_ids: &mut GHashMap<u64, Pid>,
     ) {
         while running.len() < num_workers && !sched.all_resolved() {
@@ -245,7 +244,7 @@ impl PolyNexus {
         sched: &Scheduler,
         unknown_bound: &mut Vec<Option<usize>>,
         state_recv: &mut IpcReceiverSet,
-        state_ids: &mut GHashMap<u64, Pid>,
+        state_ids: &mut GHashMap<u64, usize>,
     ) {
         let events = match state_recv.try_select() {
             Ok(events) => events,
@@ -255,12 +254,14 @@ impl PolyNexus {
         for event in events {
             match event {
                 IpcSelectionResult::MessageReceived(id, message) => {
-                    if !state_ids.contains_key(&id) {
+                    let Some(&prop) = state_ids.get(&id) else {
                         continue;
-                    }
-                    let (prop, result): (Option<usize>, McResult) = message.to().unwrap();
-                    let Some(prop) = prop else {
-                        continue;
+                    };
+                    let (_worker_prop, state): (usize, McState) = message.to().unwrap();
+                    let result = match state {
+                        McState::Waiting => continue,
+                        McState::Running(d) => McResult::Unknown(d),
+                        McState::Finished(res) => res,
                     };
                     if prop < sched.num_props && !sched.resolved[prop] {
                         self.merge_and_trace(prop, result, unknown_bound);
@@ -313,7 +314,7 @@ impl PolyNexus {
         }
         if !result.is_unknown() {
             sched.resolve(prop);
-            self.update_result(prop, result);
+            self.set_result(prop, result);
             let cert = cert.expect("polynexus worker returned a final result without certificate");
             if let McBlCertificate::SAT(cex) = &cert {
                 let cex = self.rst.restore_cex(cex);
@@ -385,7 +386,7 @@ impl PolyNexus {
         if !running.is_empty() {
             Self::terminate_running(&mut running);
         }
-        self.result.clone()
+        self.finish_checking()
     }
 
     /// Merge `result` into `self.result[prop]`; only call tracer when the
@@ -406,26 +407,11 @@ impl PolyNexus {
                 Some(prev) if d <= prev => return,
                 _ => unknown_bound[prop] = Some(d),
             }
+            self.set_result(prop, merged);
+            self.tracer.trace_state(prop, McState::Running(Some(d)));
+        } else if !merged.is_unknown() {
+            self.set_result(prop, merged);
         }
-        self.update_result(prop, merged);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// PropTracerBridge — forwards IC3 per-frame progress to the main thread.
-// ---------------------------------------------------------------------------
-
-struct PropTracerBridge {
-    prop: usize,
-    tx: StateIpcTx,
-}
-
-impl TracerIf for PropTracerBridge {}
-
-#[intertrait::cast_to]
-impl StateTracerIf for PropTracerBridge {
-    fn trace_state(&mut self, _prop: Option<usize>, res: McResult) {
-        let _ = self.tx.send((Some(self.prop), res));
     }
 }
 

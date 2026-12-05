@@ -1,4 +1,4 @@
-use crate::{McBlCertificate, McResult};
+use crate::{McBlCertificate, McState};
 use giputils::TerminateCtrl;
 use ipc_channel::ipc::{IpcReceiver, IpcSender};
 use logicrs::LitVec;
@@ -63,9 +63,9 @@ pub fn install_interrupt_handler(ctrl: Arc<dyn TerminateCtrl>) -> InterruptHandl
     InterruptHandle { interrupted }
 }
 
-pub type StateIpcTx = IpcSender<(Option<usize>, McResult)>;
+pub type StateIpcTx = IpcSender<(usize, McState)>;
 
-pub type StateIpcRx = IpcReceiver<(Option<usize>, McResult)>;
+pub type StateIpcRx = IpcReceiver<(usize, McState)>;
 
 pub type LemmaIpcTx = IpcSender<(Option<usize>, LitVec)>;
 

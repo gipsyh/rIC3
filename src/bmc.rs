@@ -1,5 +1,5 @@
 use crate::{
-    BlCex, BlEngine, Engine, EngineBase, McResult, MpMcResult,
+    BlCex, BlEngine, Engine, EngineBase, McResult, McState, MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
     tracer::ExtractorIf,
     transys::{Transys, TransysIf, certify::Restore, nodep::NoDepTransys, unroll::TransysUnroll},
@@ -179,17 +179,18 @@ impl Engine for BMC {
         let start = Instant::now();
         for k in (self.cfg.start..=self.cfg.end).step_by(self.step) {
             if self.ctrl.is_terminated() {
-                return self.result.clone();
+                return self.finish_checking();
             }
             let mut time_limit = self.cfg.step_time_limit;
             if let Some(limit) = self.cfg.time_limit {
                 let time = start.elapsed().as_secs();
                 if start.elapsed().as_secs() >= limit {
-                    return self.result.clone();
+                    return self.finish_checking();
                 }
                 let remain = limit - time;
                 time_limit = Some(time_limit.map_or(remain, |tl| tl.min(remain)));
             }
+            self.tracer.trace_state(0, McState::Running(Some(k)));
             self.extract_invariant();
             self.uts.unroll_to(k);
             self.extend_slv_to(k);
@@ -208,21 +209,21 @@ impl Engine for BMC {
             };
             let Some(r) = r else {
                 if self.ctrl.is_terminated() {
-                    return self.result.clone();
+                    return self.finish_checking();
                 }
                 continue;
             };
             if r {
-                self.update_result(0, McResult::SAT(k));
-                return self.result.clone();
+                self.set_result(0, McResult::SAT(k));
+                return self.finish_checking();
             }
-            self.update_result(0, McResult::Unknown(Some(k)));
+            self.set_result(0, McResult::Unknown(Some(k)));
             if self.cfg.kissat {
                 self.reset_solver();
             }
         }
         info!("bmc reached bound {}, stopping search", self.cfg.end);
-        self.result.clone()
+        self.finish_checking()
     }
 
     fn set_extractor(&mut self, extractor: Box<dyn ExtractorIf>) {

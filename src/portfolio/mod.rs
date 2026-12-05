@@ -11,7 +11,7 @@ use crate::utils::{
     CertIpcRx, CertIpcTx, LemmaIpcRx, LemmaIpcTx, StateIpcRx, StateIpcTx, install_interrupt_handler,
 };
 use crate::{
-    BlEngine, Engine, EngineBase, McBlCertificate, McResult, MpMcResult, create_bl_engine,
+    BlEngine, Engine, EngineBase, McBlCertificate, McResult, McState, MpMcResult, create_bl_engine,
 };
 use anyhow::Context;
 use clap::{Args, Parser};
@@ -220,25 +220,36 @@ impl Portfolio {
         }
     }
 
-    fn on_state_trace(&mut self, worker_idx: usize, prop: Option<usize>, res: McResult) {
+    fn on_state_trace(&mut self, worker_idx: usize, prop: usize, state: McState) {
+        let res = match state {
+            McState::Waiting => return,
+            McState::Running(d) => McResult::Unknown(d),
+            McState::Finished(res) => res,
+        };
         self.engines[worker_idx].state = res;
-        self.update_result(prop.unwrap_or(0), res);
         if let Some(ui) = self.ui.as_mut() {
             ui.update(worker_idx, res);
         }
         let worker_name = self.engines[worker_idx].name.clone();
-        let prop_prefix = prop.map(|p| format!("p{p}: ")).unwrap_or_default();
         match res {
             McResult::UNSAT => {
-                info!("{worker_name}{prop_prefix} proved the property");
+                info!("{worker_name} proved the property");
                 self.accept_winner(worker_idx);
+                self.set_result(prop, res);
             }
             McResult::SAT(d) => {
-                info!("{worker_name}{prop_prefix} found a counterexample at depth {d}");
+                info!("{worker_name} found a counterexample at depth {d}");
                 self.accept_winner(worker_idx);
+                self.set_result(prop, res);
             }
             McResult::Unknown(Some(d)) => {
-                info!("{worker_name}{prop_prefix} proved at depth {d}");
+                if let McState::Running(_) = state
+                    && McResult::Unknown(Some(d)) > self.result[prop]
+                {
+                    self.set_result(prop, McResult::Unknown(Some(d)));
+                    self.tracer.trace_state(prop, McState::Running(Some(d)));
+                }
+                info!("{worker_name} checking depth {d}");
             }
             McResult::Unknown(None) => {}
         }
@@ -320,8 +331,8 @@ impl Portfolio {
                     let Some(&worker_idx) = self.stid_to_wid.get(&id) else {
                         continue;
                     };
-                    let (prop, res): (Option<usize>, McResult) = message.to().unwrap();
-                    self.on_state_trace(worker_idx, prop, res);
+                    let (prop, state): (usize, McState) = message.to().unwrap();
+                    self.on_state_trace(worker_idx, prop, state);
                 }
                 IpcSelectionResult::ChannelClosed(id) => {
                     self.stid_to_wid.remove(&id);
@@ -404,6 +415,7 @@ impl Engine for Portfolio {
         let interrupt = install_interrupt_handler(self.ctrl.clone());
 
         let start = Instant::now();
+        self.tracer.trace_state(0, McState::Running(None));
         loop {
             if self.ctrl.is_terminated() || self.cfg.time_limit_hit(start) {
                 self.terminate_running();
@@ -414,7 +426,7 @@ impl Engine for Portfolio {
                 if interrupt.is_interrupted() {
                     exit(130);
                 }
-                return self.result.clone();
+                return self.finish_checking();
             }
 
             if self.running.is_empty() {
@@ -423,7 +435,7 @@ impl Engine for Portfolio {
                 if let Some(ui) = self.ui.as_ref() {
                     ui.finish(res);
                 }
-                return self.result.clone();
+                return self.finish_checking();
             }
 
             self.poll_state_traces();
@@ -434,7 +446,7 @@ impl Engine for Portfolio {
                 if let Some(ui) = self.ui.as_ref() {
                     ui.finish(res);
                 }
-                return self.result.clone();
+                return self.finish_checking();
             }
         }
     }
@@ -500,6 +512,7 @@ impl LightPortfolio {
 
 impl Engine for LightPortfolio {
     fn check(&mut self) -> MpMcResult {
+        self.tracer.trace_state(0, McState::Running(None));
         let engines: Vec<_> = self
             .ecfgs
             .clone()
@@ -537,7 +550,7 @@ impl Engine for LightPortfolio {
                     Ok(r) => {
                         finished += 1;
                         if !r.is_unknown() {
-                            self.update_result(0, r);
+                            self.set_result(0, r);
                             break;
                         }
                     }
@@ -555,6 +568,6 @@ impl Engine for LightPortfolio {
                 self.engines.push(e);
             }
         });
-        self.result.clone()
+        self.finish_checking()
     }
 }

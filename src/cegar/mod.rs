@@ -2,7 +2,7 @@ mod uf;
 
 use self::uf::Uf;
 use crate::{
-    BlEngine, Engine, EngineBase, MpMcResult, WlCex, WlEngine, WlProof,
+    BlEngine, Engine, EngineBase, McState, MpMcResult, WlCex, WlEngine, WlProof,
     config::EngineConfigBase,
     ic3::{IC3, IC3Config},
     wltransys::{WlTransys, bitblast::BitblastMap},
@@ -77,11 +77,12 @@ impl Cegar {
 
 impl Engine for Cegar {
     fn check(&mut self) -> MpMcResult {
+        self.tracer.trace_state(0, McState::Running(None));
         loop {
             let res = self.model.ic3.check()[0];
             if !res.is_sat() || self.abstractor.is_none() {
-                self.update_result(0, res);
-                return self.result.clone();
+                self.set_result(0, res);
+                return self.finish_checking();
             }
             let bl_cex = self.model.ic3.cex();
             let cex = self.model.bb_map.restore_cex(&bl_cex);

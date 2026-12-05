@@ -52,15 +52,15 @@ fn ic3_reports_reached_bound_without_proof() {
         stdout.contains("IC3 reached bound 2, stopping search"),
         "{stdout}"
     );
-    assert!(!stdout.contains("proved the property"), "{stdout}");
+    assert!(!stdout.contains("proved prop"), "{stdout}");
     let progress: Vec<_> = stdout
         .lines()
-        .filter_map(|line| line.split_once("IC3 found no counterexample "))
+        .filter_map(|line| line.split_once("IC3 checking prop 0 at "))
         .map(|(_, rest)| rest)
         .collect();
-    assert_eq!(
-        progress,
-        ["up to depth 0", "up to depth 1", "up to depth 2"],
+    assert_eq!(progress, ["bound 0", "bound 1", "bound 2"], "{stdout}");
+    assert!(
+        stdout.contains("IC3 finished prop 0 with unknown at bound 2"),
         "{stdout}"
     );
 }
@@ -70,7 +70,7 @@ fn ic3_keeps_counterexamples_found_beyond_the_bound() {
     // Obligations may hit a counterexample deeper than --end before the bound completes.
     let stdout = run_cli(127, &["--cex", "ic3", "--end", "99"]);
     assert!(
-        stdout.contains("IC3 found a counterexample at depth 127"),
+        stdout.contains("IC3 found a counterexample for prop 0 at depth 127"),
         "{stdout}"
     );
     assert!(stdout.contains("\nSAT\n"), "{stdout}");
@@ -81,7 +81,11 @@ fn ic3_keeps_counterexamples_found_beyond_the_bound() {
 fn ic3_time_limit_zero_completes_no_depth() {
     let stdout = run_cli(0, &["ic3", "--end", "0", "--time-limit", "0"]);
     assert!(stdout.ends_with("UNKNOWN\n"), "{stdout}");
-    assert!(!stdout.contains("found no counterexample"), "{stdout}");
+    assert!(
+        stdout.contains("IC3 finished prop 0 with unknown")
+            && !stdout.contains("with unknown at bound"),
+        "{stdout}"
+    );
 }
 
 #[test]

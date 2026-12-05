@@ -1,5 +1,5 @@
 use crate::{
-    McResult,
+    McResult, McState,
     tracer::{StateTracerIf, TracerIf},
 };
 use nix::sys::termios::{self, FlushArg, LocalFlags, SetArg, Termios};
@@ -688,11 +688,12 @@ impl TracerIf for UiRenderer {}
 #[intertrait::cast_to]
 impl StateTracerIf for UiRenderer {
     #[inline]
-    fn trace_state(&mut self, _prop: Option<usize>, res: McResult) {
-        match res {
+    fn trace_state(&mut self, _prop: usize, state: McState) {
+        match state {
+            McState::Waiting | McState::Running(None) => (),
             // Progress update: record the new level. The render thread draws it
             // on its next interval tick — no explicit wake is sent.
-            McResult::Unknown(Some(k)) => {
+            McState::Running(Some(k)) => {
                 let mut inner = self.inner.lock().unwrap();
                 if inner.finished {
                     return;
@@ -701,7 +702,7 @@ impl StateTracerIf for UiRenderer {
             }
             // Terminal result: draw the final frame on the render thread and
             // block until it is done.
-            McResult::UNSAT | McResult::SAT(_) | McResult::Unknown(None) => {
+            McState::Finished(res) => {
                 self.finish_with(res);
             }
         }

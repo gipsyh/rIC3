@@ -6,7 +6,7 @@ use btor::Btor;
 use clap::{Args, ValueEnum};
 use giputils::file::recreate_dir;
 use rIC3::{
-    Engine, McBlCertificate, McResult, MpMcResult,
+    Engine, McBlCertificate, McResult, McState, MpMcResult,
     frontend::{Frontend, btor::BtorFrontend},
     polynexus::{PolyNexus, PolyNexusConfig},
     tracer::{
@@ -250,8 +250,8 @@ impl Run {
         wit_trx: &WitnessChannelTracerRx,
         updates: &mut RunUpdates,
     ) -> anyhow::Result<()> {
-        while let std::result::Result::Ok((prop_id, result)) = state_trx.try_recv() {
-            if let Some(prop_id) = prop_id {
+        while let std::result::Result::Ok((prop_id, state)) = state_trx.try_recv() {
+            if let McState::Finished(result) = state {
                 let prop = &mut self.mc[prop_id];
                 prop.prop.res = result;
                 if !matches!(result, McResult::Unknown(_)) {

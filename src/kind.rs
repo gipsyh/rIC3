@@ -1,5 +1,5 @@
 use crate::{
-    BlCex, BlEngine, BlProof, Engine, EngineBase, McResult, MpMcResult,
+    BlCex, BlEngine, BlProof, Engine, EngineBase, McResult, McState, MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
     transys::{Transys, TransysIf, certify::Restore, nodep::NoDepTransys, unroll::TransysUnroll},
     utils::EngineCtrl,
@@ -173,8 +173,9 @@ impl Engine for Kind {
     fn check(&mut self) -> MpMcResult {
         for k in self.cfg.start..=self.cfg.end {
             if self.ctrl.is_terminated() {
-                return self.result.clone();
+                return self.finish_checking();
             }
+            self.tracer.trace_state(0, McState::Running(Some(k)));
             self.uts.unroll_to(k);
             self.load_trans_to(k);
             if k > 0 {
@@ -182,13 +183,13 @@ impl Engine for Kind {
                 let bad = self.get_bad(k);
                 let Some(res) = self.solver.try_solve(&[bad], vec![]) else {
                     if self.ctrl.is_terminated() {
-                        return self.result.clone();
+                        return self.finish_checking();
                     }
                     continue;
                 };
                 if !res {
-                    self.update_result(0, McResult::UNSAT);
-                    return self.result.clone();
+                    self.set_result(0, McResult::UNSAT);
+                    return self.finish_checking();
                 }
             }
             if !self.cfg.skip_bmc {
@@ -196,19 +197,19 @@ impl Engine for Kind {
                 assump.push(self.get_bad(k));
                 let Some(res) = self.solver.try_solve(&assump, vec![]) else {
                     if self.ctrl.is_terminated() {
-                        return self.result.clone();
+                        return self.finish_checking();
                     }
                     continue;
                 };
                 if res {
-                    self.update_result(0, McResult::SAT(k));
-                    return self.result.clone();
+                    self.set_result(0, McResult::SAT(k));
+                    return self.finish_checking();
                 }
             }
-            self.update_result(0, McResult::Unknown(Some(k)));
+            self.set_result(0, McResult::Unknown(Some(k)));
         }
         info!("kind reached bound {}, stopping search", self.cfg.end);
-        self.result.clone()
+        self.finish_checking()
     }
 }
 

@@ -1,5 +1,5 @@
 use crate::{
-    BlCex, BlEngine, Engine, EngineBase, McResult, MpMcResult,
+    BlCex, BlEngine, Engine, EngineBase, McResult, McState, MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
     ic3::{IC3, IC3Config},
     transys::{Transys, TransysIf, certify::Restore},
@@ -169,6 +169,7 @@ impl Rlive {
 
 impl Engine for Rlive {
     fn check(&mut self) -> MpMcResult {
+        self.tracer.trace_state(0, McState::Running(None));
         loop {
             let mut ts = self.ts.clone();
             ts.bad = take(&mut ts.justice);
@@ -178,15 +179,15 @@ impl Engine for Rlive {
             let res = ic3.check()[0];
             log::set_max_level(prev_level);
             if let McResult::UNSAT = res {
-                self.update_result(0, McResult::UNSAT);
-                return self.result.clone();
+                self.set_result(0, McResult::UNSAT);
+                return self.finish_checking();
             }
             let cex = ic3.cex();
             assert!(self.level() == 0);
             self.add_trace(cex);
             if !self.block() {
-                self.update_result(0, McResult::SAT(0));
-                return self.result.clone();
+                self.set_result(0, McResult::SAT(0));
+                return self.finish_checking();
             }
         }
     }

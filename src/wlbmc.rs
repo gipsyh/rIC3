@@ -1,5 +1,5 @@
 use crate::{
-    Engine, EngineBase, McResult, MpMcResult, WlCex, WlEngine,
+    Engine, EngineBase, McResult, McState, MpMcResult, WlCex, WlEngine,
     config::EngineConfigBase,
     wltransys::{WlTransys, unroll::WlTransysUnroll},
 };
@@ -61,19 +61,20 @@ impl Engine for WlBMC {
     fn check(&mut self) -> MpMcResult {
         for k in (self.cfg.start..=self.cfg.end).step_by(self.cfg.step as usize) {
             if self.ctrl.is_terminated() {
-                return self.result.clone();
+                return self.finish_checking();
             }
+            self.tracer.trace_state(0, McState::Running(Some(k)));
             self.uts.unroll_to(k);
             self.load_trans_to(k);
             let assump = self.uts.next(&self.uts.ts.bad[0], k);
             if self.solver.solve(&[assump]) {
-                self.update_result(0, McResult::SAT(k));
-                return self.result.clone();
+                self.set_result(0, McResult::SAT(k));
+                return self.finish_checking();
             }
-            self.update_result(0, McResult::Unknown(Some(k)));
+            self.set_result(0, McResult::Unknown(Some(k)));
         }
         info!("bmc reached bound {}, stopping search", self.cfg.end);
-        self.result.clone()
+        self.finish_checking()
     }
 }
 

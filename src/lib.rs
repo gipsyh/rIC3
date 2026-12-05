@@ -110,14 +110,13 @@ impl FromIterator<McResult> for MpMcResult {
     }
 }
 
-#[derive(Clone, Debug, Default, EnumAsInner)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, EnumAsInner)]
 pub enum McState {
     #[default]
     Waiting,
     /// Verifying at optional depth
     Running(Option<usize>),
-    /// Property finished with (prop_id, result)
-    Finished(usize, McResult),
+    Finished(McResult),
 }
 
 #[derive(Clone, Debug, EnumAsInner, Serialize, Deserialize)]
@@ -147,11 +146,22 @@ impl EngineBase {
         }
     }
 
-    pub fn update_result(&mut self, prop: usize, res: McResult) {
+    pub fn set_result(&mut self, prop: usize, res: McResult) {
         if res > self.result[prop] {
             self.result[prop] = res;
-            self.tracer.trace_state(Some(prop), res);
+            if !res.is_unknown() {
+                self.tracer.trace_state(prop, McState::Finished(res));
+            }
         }
+    }
+
+    pub fn finish_checking(&mut self) -> MpMcResult {
+        for (prop, &res) in self.result.iter().enumerate() {
+            if res.is_unknown() {
+                self.tracer.trace_state(prop, McState::Finished(res));
+            }
+        }
+        self.result.clone()
     }
 }
 
