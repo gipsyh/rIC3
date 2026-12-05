@@ -42,7 +42,7 @@ impl Cegar {
     pub fn new(cfg: CegarConfig, wts: WlTransys) -> Self {
         let mut abstractor: Box<dyn CegarAbstractor> = Box::new(Uf::new(wts));
         let abstract_wts = abstractor.abstract_wts();
-        let base = EngineBase::new();
+        let base = EngineBase::new(1);
         let start = Instant::now();
         let model = Self::build_model(&cfg, abstract_wts, &base.ctrl, start);
         Self {
@@ -80,8 +80,8 @@ impl Engine for Cegar {
         loop {
             let res = self.model.ic3.check()[0];
             if !res.is_sat() || self.abstractor.is_none() {
-                self.tracer.trace_state(None, res);
-                return res.into();
+                self.update_result(0, res);
+                return self.result.clone();
             }
             let bl_cex = self.model.ic3.cex();
             let cex = self.model.bb_map.restore_cex(&bl_cex);

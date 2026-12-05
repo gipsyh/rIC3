@@ -37,7 +37,7 @@ impl CIllKind {
         uts.enable_simple_path();
         let solver: Box<dyn Satif> = Box::new(kissat::Kissat::new());
         Self {
-            base: EngineBase::new(),
+            base: EngineBase::new(1),
             prop,
             uts,
             _ts: ts,
@@ -100,9 +100,11 @@ impl Engine for CIllKind {
         self.solver.add_clause(&[bad]);
         let res = self.solver.solve(&[]);
         if !res {
-            return McResult::UNSAT.into();
+            self.update_result(0, McResult::UNSAT);
+            return self.result.clone();
         }
-        McResult::Unknown(Some(k)).into()
+        self.update_result(0, McResult::Unknown(Some(k)));
+        self.result.clone()
     }
 }
 

@@ -203,7 +203,7 @@ impl IC3 {
     fn complete_depth(&mut self, depth: usize) -> Option<McResult> {
         self.completed_depth = Some(depth);
         let result = McResult::Unknown(Some(depth));
-        self.tracer.trace_state(None, result);
+        self.update_result(0, result);
         if depth < self.cfg.end {
             return None;
         }
@@ -289,7 +289,7 @@ impl IC3 {
         let localabs = LocalAbs::new(&ts, &cfg);
         let mab = mab::CtxMab::new(cfg.mab_alpha, cfg.mab_lambda);
         Self {
-            base: EngineBase::new(),
+            base: EngineBase::new(1),
             cfg,
             ts,
             symbols,
@@ -332,14 +332,13 @@ impl IC3 {
 impl Engine for IC3 {
     fn check(&mut self) -> MpMcResult {
         if !self.prep_prop_base() {
-            return self.finish_progress(McResult::SAT(0)).into();
+            self.finish_progress(McResult::SAT(0));
+            return self.result.clone();
         }
         // With a predicate property the base check covers depth 0, and level k
         // then covers depth k + 1.
-        if self.predprop.is_some()
-            && let Some(result) = self.complete_depth(0)
-        {
-            return result.into();
+        if self.predprop.is_some() && self.complete_depth(0).is_some() {
+            return self.result.clone();
         }
         self.extend();
         self.render_progress();
@@ -357,7 +356,8 @@ impl Engine for IC3 {
                 };
                 if let Some(result) = terminal {
                     self.statistic.block.overall_time += start.elapsed();
-                    return self.finish_progress(result).into();
+                    self.finish_progress(result);
+                    return self.result.clone();
                 }
                 if let Some((bad, inputs)) = self.get_bad() {
                     debug!("bad state found in frame {}", self.level());
@@ -379,8 +379,8 @@ impl Engine for IC3 {
             self.statistic.block.overall_time += start.elapsed();
             self.filog.log(Level::Info, self.frame.statistic(true));
             let depth = self.level() + usize::from(self.predprop.is_some());
-            if let Some(result) = self.complete_depth(depth) {
-                return result.into();
+            if self.complete_depth(depth).is_some() {
+                return self.result.clone();
             }
             self.extend();
             self.render_progress();
@@ -388,7 +388,8 @@ impl Engine for IC3 {
             let propagate = self.propagate(None);
             self.statistic.propagate.overall_time += start.elapsed();
             if propagate {
-                return self.finish_progress(McResult::UNSAT).into();
+                self.finish_progress(McResult::UNSAT);
+                return self.result.clone();
             }
             self.propagate_to_inf();
             self.render_progress();

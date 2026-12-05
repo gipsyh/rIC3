@@ -72,7 +72,6 @@ pub struct PolyNexus {
     // ots: Transys,
     ts: Transys,
     rst: Restore,
-    results: MpMcResult,
     certs: Vec<Option<McBlCertificate>>,
 }
 
@@ -84,13 +83,14 @@ impl PolyNexus {
         let mut ts = ts;
         ts.remove_gate_init(&mut rst);
         let num_props = ts.bad.len();
+        let mut base = EngineBase::new(0);
+        base.result = results;
         Self {
-            base: EngineBase::new(),
+            base,
             cfg,
             // ots,
             ts,
             rst,
-            results,
             certs: vec![None; num_props],
         }
     }
@@ -313,8 +313,7 @@ impl PolyNexus {
         }
         if !result.is_unknown() {
             sched.resolve(prop);
-            self.results[prop] = result;
-            self.tracer.trace_state(Some(prop), result);
+            self.update_result(prop, result);
             let cert = cert.expect("polynexus worker returned a final result without certificate");
             if let McBlCertificate::SAT(cex) = &cert {
                 let cex = self.rst.restore_cex(cex);
@@ -386,10 +385,10 @@ impl PolyNexus {
         if !running.is_empty() {
             Self::terminate_running(&mut running);
         }
-        self.results.clone()
+        self.result.clone()
     }
 
-    /// Merge `result` into `self.results[prop]`; only call tracer when the
+    /// Merge `result` into `self.result[prop]`; only call tracer when the
     /// Unknown bound strictly increases (or transitions to Safe/Unsafe).
     fn merge_and_trace(
         &mut self,
@@ -397,8 +396,8 @@ impl PolyNexus {
         result: McResult,
         unknown_bound: &mut Vec<Option<usize>>,
     ) {
-        let merged = self.results[prop] | result;
-        if merged == self.results[prop] {
+        let merged = self.result[prop] | result;
+        if merged == self.result[prop] {
             return;
         }
         // For Unknown results, only emit when the depth bound increases.
@@ -408,8 +407,7 @@ impl PolyNexus {
                 _ => unknown_bound[prop] = Some(d),
             }
         }
-        self.results[prop] = merged;
-        self.tracer.trace_state(Some(prop), merged);
+        self.update_result(prop, merged);
     }
 }
 

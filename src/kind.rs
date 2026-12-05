@@ -127,7 +127,7 @@ impl Kind {
             base: EngineCtrl::new(),
             solver: Mutex::new(solver_ctrl),
         });
-        let mut base = EngineBase::default();
+        let mut base = EngineBase::new(ts.bad.len());
         base.ctrl = ctrl;
         Self {
             base,
@@ -173,7 +173,7 @@ impl Engine for Kind {
     fn check(&mut self) -> MpMcResult {
         for k in self.cfg.start..=self.cfg.end {
             if self.ctrl.is_terminated() {
-                return McResult::Unknown(k.checked_sub(1)).into();
+                return self.result.clone();
             }
             self.uts.unroll_to(k);
             self.load_trans_to(k);
@@ -182,13 +182,13 @@ impl Engine for Kind {
                 let bad = self.get_bad(k);
                 let Some(res) = self.solver.try_solve(&[bad], vec![]) else {
                     if self.ctrl.is_terminated() {
-                        return McResult::Unknown(k.checked_sub(1)).into();
+                        return self.result.clone();
                     }
                     continue;
                 };
                 if !res {
-                    self.tracer.trace_state(None, McResult::UNSAT);
-                    return McResult::UNSAT.into();
+                    self.update_result(0, McResult::UNSAT);
+                    return self.result.clone();
                 }
             }
             if !self.cfg.skip_bmc {
@@ -196,19 +196,19 @@ impl Engine for Kind {
                 assump.push(self.get_bad(k));
                 let Some(res) = self.solver.try_solve(&assump, vec![]) else {
                     if self.ctrl.is_terminated() {
-                        return McResult::Unknown(k.checked_sub(1)).into();
+                        return self.result.clone();
                     }
                     continue;
                 };
                 if res {
-                    self.tracer.trace_state(None, McResult::SAT(k));
-                    return McResult::SAT(k).into();
+                    self.update_result(0, McResult::SAT(k));
+                    return self.result.clone();
                 }
             }
-            self.tracer.trace_state(None, McResult::Unknown(Some(k)));
+            self.update_result(0, McResult::Unknown(Some(k)));
         }
         info!("kind reached bound {}, stopping search", self.cfg.end);
-        McResult::Unknown(Some(self.cfg.end)).into()
+        self.result.clone()
     }
 }
 

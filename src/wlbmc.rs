@@ -38,7 +38,7 @@ impl WlBMC {
             solver.assert(&l.teq(i));
         }
         Self {
-            base: EngineBase::new(),
+            base: EngineBase::new(1),
             cfg,
             owts,
             uts,
@@ -61,20 +61,19 @@ impl Engine for WlBMC {
     fn check(&mut self) -> MpMcResult {
         for k in (self.cfg.start..=self.cfg.end).step_by(self.cfg.step as usize) {
             if self.ctrl.is_terminated() {
-                return McResult::Unknown(k.checked_sub(1)).into();
+                return self.result.clone();
             }
             self.uts.unroll_to(k);
             self.load_trans_to(k);
             let assump = self.uts.next(&self.uts.ts.bad[0], k);
             if self.solver.solve(&[assump]) {
-                self.tracer.trace_state(None, crate::McResult::SAT(k));
-                return McResult::SAT(k).into();
+                self.update_result(0, McResult::SAT(k));
+                return self.result.clone();
             }
-            self.tracer
-                .trace_state(None, crate::McResult::Unknown(Some(k)));
+            self.update_result(0, McResult::Unknown(Some(k)));
         }
         info!("bmc reached bound {}, stopping search", self.cfg.end);
-        McResult::Unknown(Some(self.cfg.end)).into()
+        self.result.clone()
     }
 }
 

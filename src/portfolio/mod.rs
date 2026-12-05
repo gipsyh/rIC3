@@ -177,7 +177,7 @@ impl Portfolio {
                 .with_context(|| format!("invalid portfolio worker `{name}`"))?;
         }
         Ok(Self {
-            base: EngineBase::new(),
+            base: EngineBase::new(1),
             ts,
             ots,
             sym,
@@ -222,7 +222,7 @@ impl Portfolio {
 
     fn on_state_trace(&mut self, worker_idx: usize, prop: Option<usize>, res: McResult) {
         self.engines[worker_idx].state = res;
-        self.tracer.trace_state(prop, res);
+        self.update_result(prop.unwrap_or(0), res);
         if let Some(ui) = self.ui.as_mut() {
             ui.update(worker_idx, res);
         }
@@ -414,19 +414,16 @@ impl Engine for Portfolio {
                 if interrupt.is_interrupted() {
                     exit(130);
                 }
-                return McResult::Unknown(None).into();
+                return self.result.clone();
             }
 
             if self.running.is_empty() {
-                let res = self
-                    .winner_idx
-                    .map(|winner_idx| self.engines[winner_idx].state)
-                    .unwrap_or(McResult::Unknown(None));
+                let res = self.result[0];
                 let _ = lemma_mgr_join.map(|j| j.join());
                 if let Some(ui) = self.ui.as_ref() {
                     ui.finish(res);
                 }
-                return res.into();
+                return self.result.clone();
             }
 
             self.poll_state_traces();
@@ -437,7 +434,7 @@ impl Engine for Portfolio {
                 if let Some(ui) = self.ui.as_ref() {
                     ui.finish(res);
                 }
-                return res.into();
+                return self.result.clone();
             }
         }
     }
@@ -491,7 +488,7 @@ impl LightPortfolio {
         ecfgs: Vec<EngineConfig>,
     ) -> Self {
         Self {
-            base: EngineBase::new(),
+            base: EngineBase::new(1),
             cfg,
             ecfgs,
             ts,
@@ -524,7 +521,6 @@ impl Engine for LightPortfolio {
                 });
                 joins.push(join);
             }
-            let mut res = McResult::Unknown(None);
             let mut finished = 0;
             while finished < num_engines {
                 if self.ctrl.is_terminated() {
@@ -541,7 +537,7 @@ impl Engine for LightPortfolio {
                     Ok(r) => {
                         finished += 1;
                         if !r.is_unknown() {
-                            res = r;
+                            self.update_result(0, r);
                             break;
                         }
                     }
@@ -558,8 +554,7 @@ impl Engine for LightPortfolio {
                 let (e, _) = j.join().unwrap();
                 self.engines.push(e);
             }
-            res
-        })
-        .into()
+        });
+        self.result.clone()
     }
 }

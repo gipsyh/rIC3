@@ -113,7 +113,7 @@ impl BMC {
         } else {
             cfg.step as usize
         };
-        let mut base = EngineBase::default();
+        let mut base = EngineBase::new(ts.bad.len());
         base.ctrl = ctrl;
         Self {
             base,
@@ -179,13 +179,13 @@ impl Engine for BMC {
         let start = Instant::now();
         for k in (self.cfg.start..=self.cfg.end).step_by(self.step) {
             if self.ctrl.is_terminated() {
-                return McResult::Unknown(k.checked_sub(1)).into();
+                return self.result.clone();
             }
             let mut time_limit = self.cfg.step_time_limit;
             if let Some(limit) = self.cfg.time_limit {
                 let time = start.elapsed().as_secs();
                 if start.elapsed().as_secs() >= limit {
-                    return McResult::Unknown(k.checked_sub(1)).into();
+                    return self.result.clone();
                 }
                 let remain = limit - time;
                 time_limit = Some(time_limit.map_or(remain, |tl| tl.min(remain)));
@@ -208,22 +208,21 @@ impl Engine for BMC {
             };
             let Some(r) = r else {
                 if self.ctrl.is_terminated() {
-                    return McResult::Unknown(k.checked_sub(1)).into();
+                    return self.result.clone();
                 }
                 continue;
             };
             if r {
-                self.tracer.trace_state(None, crate::McResult::SAT(k));
-                return McResult::SAT(k).into();
+                self.update_result(0, McResult::SAT(k));
+                return self.result.clone();
             }
-            self.tracer
-                .trace_state(None, crate::McResult::Unknown(Some(k)));
+            self.update_result(0, McResult::Unknown(Some(k)));
             if self.cfg.kissat {
                 self.reset_solver();
             }
         }
         info!("bmc reached bound {}, stopping search", self.cfg.end);
-        McResult::Unknown(Some(self.cfg.end)).into()
+        self.result.clone()
     }
 
     fn set_extractor(&mut self, extractor: Box<dyn ExtractorIf>) {

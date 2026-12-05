@@ -153,7 +153,7 @@ impl Rlive {
             EngineConfig::parse_from("ic3 --no-pred-prop --full-bad --no-preproc".split(' '));
         let rcfg = rcfg.into_ic3().unwrap();
         Self {
-            base: EngineBase::new(),
+            base: EngineBase::new(1),
             cfg,
             ts,
             rcfg: rcfg.clone(),
@@ -178,13 +178,15 @@ impl Engine for Rlive {
             let res = ic3.check()[0];
             log::set_max_level(prev_level);
             if let McResult::UNSAT = res {
-                return McResult::UNSAT.into();
+                self.update_result(0, McResult::UNSAT);
+                return self.result.clone();
             }
             let cex = ic3.cex();
             assert!(self.level() == 0);
             self.add_trace(cex);
             if !self.block() {
-                return McResult::SAT(0).into();
+                self.update_result(0, McResult::SAT(0));
+                return self.result.clone();
             }
         }
     }

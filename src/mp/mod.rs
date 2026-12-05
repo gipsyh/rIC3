@@ -47,7 +47,6 @@ pub struct MultiProp {
     ic3: Vec<IC3>,
     ic3_cfg: IC3Config,
     parallel: bool,
-    results: MpMcResult,
 }
 
 impl MultiProp {
@@ -64,10 +63,10 @@ impl MultiProp {
         ic3_cfg.preproc.frts = false;
         ic3_cfg.preproc.scorr = false;
         let parallel = cfg.parallel;
+        let base = EngineBase::new(ts.bad.len());
         Self {
-            base: EngineBase::new(),
+            base,
             // ots,
-            results: MpMcResult::new(ts.bad.len()),
             ts,
             // rst,
             ic3: Vec::new(),
@@ -94,7 +93,7 @@ impl Engine for MultiProp {
             });
             for (bad, (ic3, result)) in results.into_iter().enumerate() {
                 self.ic3.push(ic3);
-                self.results[bad] = result;
+                self.update_result(bad, result);
             }
         } else {
             for i in 0..self.ts.bad.len() {
@@ -103,10 +102,10 @@ impl Engine for MultiProp {
                 let mut ic3 = IC3::new(cfg, self.ts.clone(), VarSymbols::default());
                 let result = ic3.check()[0];
                 self.ic3.push(ic3);
-                self.results[i] = result;
+                self.update_result(i, result);
             }
         }
-        self.results.clone()
+        self.result.clone()
     }
 }
 

@@ -32,10 +32,12 @@ use crate::{
         cert::{WlCex, WlProof},
     },
 };
+use derive_more::{Deref, DerefMut};
 use enum_as_inner::EnumAsInner;
 use giputils::TerminateCtrl;
 use serde::{Deserialize, Serialize};
 use std::{
+    cmp::Ordering,
     ops::{BitOr, Deref, DerefMut},
     sync::Arc,
 };
@@ -56,6 +58,20 @@ impl Default for McResult {
     }
 }
 
+impl PartialOrd for McResult {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        use McResult::*;
+        match (self, other) {
+            (UNSAT, UNSAT) => Some(Ordering::Equal),
+            (UNSAT, SAT(_)) | (SAT(_), UNSAT) => None,
+            (UNSAT, Unknown(_)) | (SAT(_), Unknown(_)) => Some(Ordering::Greater),
+            (Unknown(_), UNSAT) | (Unknown(_), SAT(_)) => Some(Ordering::Less),
+            (SAT(a), SAT(b)) => (a == b).then_some(Ordering::Equal),
+            (Unknown(a), Unknown(b)) => Some(a.cmp(b)),
+        }
+    }
+}
+
 impl BitOr for McResult {
     type Output = Self;
 
@@ -73,29 +89,12 @@ impl BitOr for McResult {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Deref, DerefMut)]
 pub struct MpMcResult(Vec<McResult>);
 
 impl MpMcResult {
     pub fn new(size: usize) -> Self {
         Self(vec![McResult::default(); size])
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = &McResult> {
-        self.0.iter()
-    }
-}
-
-impl std::ops::Index<usize> for MpMcResult {
-    type Output = McResult;
-    fn index(&self, index: usize) -> &Self::Output {
-        &self.0[index]
-    }
-}
-
-impl std::ops::IndexMut<usize> for MpMcResult {
-    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        &mut self.0[index]
     }
 }
 
@@ -115,9 +114,10 @@ impl FromIterator<McResult> for MpMcResult {
 pub enum McState {
     #[default]
     Waiting,
-    /// Verifying at depth
-    Running(usize),
-    Finished(MpMcResult),
+    /// Verifying at optional depth
+    Running(Option<usize>),
+    /// Property finished with (prop_id, result)
+    Finished(usize, McResult),
 }
 
 #[derive(Clone, Debug, EnumAsInner, Serialize, Deserialize)]
@@ -133,22 +133,25 @@ pub enum McWlCertificate {
 }
 
 pub struct EngineBase {
+    pub result: MpMcResult,
     pub tracer: Tracer,
     pub ctrl: Arc<dyn TerminateCtrl>,
 }
 
 impl EngineBase {
-    pub fn new() -> Self {
+    pub fn new(num_prop: usize) -> Self {
         Self {
             tracer: Tracer::new(),
             ctrl: Arc::new(EngineCtrl::new()),
+            result: MpMcResult::new(num_prop),
         }
     }
-}
 
-impl Default for EngineBase {
-    fn default() -> Self {
-        Self::new()
+    pub fn update_result(&mut self, prop: usize, res: McResult) {
+        if res > self.result[prop] {
+            self.result[prop] = res;
+            self.tracer.trace_state(Some(prop), res);
+        }
     }
 }
 

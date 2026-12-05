@@ -31,7 +31,7 @@ impl IC3 {
     pub(super) fn finish_progress(&mut self, result: McResult) -> McResult {
         // Completed depths were already traced by `complete_depth`.
         if !result.is_unknown() {
-            self.tracer.trace_state(None, result);
+            self.update_result(0, result);
         } else if let Some(renderer) = &self.renderer {
             renderer.finish(result);
         }

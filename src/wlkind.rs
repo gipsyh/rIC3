@@ -36,7 +36,7 @@ impl WlKind {
         let uts = WlTransysUnroll::new(wts);
         let solver = bitwuzla::Bitwuzla::new();
         Self {
-            base: EngineBase::new(),
+            base: EngineBase::new(1),
             uts,
             cfg,
             solver,
@@ -77,7 +77,7 @@ impl Engine for WlKind {
         );
         for k in 0..=self.cfg.end {
             if self.ctrl.is_terminated() {
-                return McResult::Unknown(k.checked_sub(1)).into();
+                return self.result.clone();
             }
             self.uts.unroll_to(k);
             self.load_trans_to(k);
@@ -85,8 +85,8 @@ impl Engine for WlKind {
                 self.load_bad_to(k - 1);
                 let bad_at_k = self.uts.next(&self.uts.ts.bad[0], k);
                 if !self.solver.solve(&[bad_at_k]) {
-                    self.tracer.trace_state(None, crate::McResult::UNSAT);
-                    return McResult::UNSAT.into();
+                    self.update_result(0, McResult::UNSAT);
+                    return self.result.clone();
                 }
             }
 
@@ -98,14 +98,13 @@ impl Engine for WlKind {
             assump.push(bad_at_k);
 
             if self.solver.solve(&assump) {
-                self.tracer.trace_state(None, crate::McResult::SAT(k));
-                return McResult::SAT(k).into();
+                self.update_result(0, McResult::SAT(k));
+                return self.result.clone();
             }
-            self.tracer
-                .trace_state(None, crate::McResult::Unknown(Some(k)));
+            self.update_result(0, McResult::Unknown(Some(k)));
         }
         info!("kind reached bound {}, stopping search", self.cfg.end);
-        McResult::Unknown(Some(self.cfg.end)).into()
+        self.result.clone()
     }
 }
 
