@@ -6,7 +6,7 @@ use crate::{
     ic3::{IC3, IC3Config},
     polynexus::schd::Scheduler,
     tracer::witness_channel_tracer,
-    transys::{Transys, certify::Restore},
+    transys::{Transys, TransysIf, certify::Restore},
     utils::{StateIpcRx, StateIpcTx},
 };
 use clap::Args;
@@ -338,7 +338,7 @@ impl PolyNexus {
     fn run(&mut self) -> MpMcResult {
         let num_workers = self.num_workers();
         let presets = WorkerConfigs::from_toml(include_str!("config.toml"), "bl_default");
-        let num_props = self.ts.bad.len();
+        let num_props = self.ts.num_prop();
         let mut sched = Scheduler::new(num_props, presets);
         let mut state_recv = IpcReceiverSet::new().unwrap();
         let mut done_recv = IpcReceiverSet::new().unwrap();

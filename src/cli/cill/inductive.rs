@@ -6,7 +6,7 @@ use logicrs::{LitVvec, VarSymbols};
 use rIC3::{
     Engine, McResult,
     ic3::{IC3, IC3Config},
-    transys::{certify::BlCex, unroll::TransysUnroll},
+    transys::{TransysIf, certify::BlCex, unroll::TransysUnroll},
 };
 use ratatui::crossterm::style::Stylize;
 use rayon::{ThreadPoolBuilder, prelude::*};
@@ -26,11 +26,11 @@ impl CIll {
         cfg.preproc.bve = false;
         cfg.preproc.scorr = false;
         cfg.preproc.frts = false;
-        let num_prop = self.ts.bad.len();
+        let num_prop = self.ts.num_prop();
         cfg.time_limit = Some(if cfg!(debug_assertions) {
             5
         } else {
-            60 + 3 * self.ts.bad.len() as u64
+            60 + 3 * num_prop as u64
         });
         let pool = ThreadPoolBuilder::new()
             .num_threads(available_parallelism()?.get())

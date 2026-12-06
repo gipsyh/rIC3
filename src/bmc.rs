@@ -113,7 +113,7 @@ impl BMC {
         } else {
             cfg.step as usize
         };
-        let mut base = EngineBase::new(ts.bad.len());
+        let mut base = EngineBase::new(ts.num_prop());
         base.ctrl = ctrl;
         Self {
             base,

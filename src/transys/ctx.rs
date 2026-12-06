@@ -61,6 +61,11 @@ impl TransysIf for TransysCtx {
     }
 
     #[inline]
+    fn num_prop(&self) -> usize {
+        self.bad.len()
+    }
+
+    #[inline]
     fn trans(&self) -> impl Iterator<Item = &LitFixedVec> {
         self.rel.clause()
     }

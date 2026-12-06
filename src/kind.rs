@@ -128,7 +128,7 @@ impl Kind {
             base: EngineCtrl::new(),
             solver: Mutex::new(solver_ctrl),
         });
-        let mut base = EngineBase::new(ts.bad.len());
+        let mut base = EngineBase::new(ts.num_prop());
         base.ctrl = ctrl;
         Self {
             base,

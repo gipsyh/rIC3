@@ -47,6 +47,8 @@ pub trait TransysIf {
 
     fn constraint(&self) -> impl Iterator<Item = Lit>;
 
+    fn num_prop(&self) -> usize;
+
     fn trans(&self) -> impl Iterator<Item = &LitFixedVec>;
 
     #[inline]
@@ -178,6 +180,11 @@ impl TransysIf for Transys {
     #[inline]
     fn constraint(&self) -> impl Iterator<Item = Lit> {
         self.constraint.iter().copied()
+    }
+
+    #[inline]
+    fn num_prop(&self) -> usize {
+        self.bad.len()
     }
 
     #[inline]

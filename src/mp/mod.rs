@@ -2,7 +2,7 @@ use crate::{
     Engine, EngineBase, McState, MpMcResult,
     config::{EngineConfigBase, PreprocConfig},
     ic3::{IC3, IC3Config},
-    transys::{Transys, certify::Restore},
+    transys::{Transys, TransysIf, certify::Restore},
 };
 use clap::{ArgAction, Args};
 use derive_more::{Deref, DerefMut};
@@ -63,7 +63,7 @@ impl MultiProp {
         ic3_cfg.preproc.frts = false;
         ic3_cfg.preproc.scorr = false;
         let parallel = cfg.parallel;
-        let base = EngineBase::new(ts.bad.len());
+        let base = EngineBase::new(ts.num_prop());
         Self {
             base,
             // ots,
@@ -78,12 +78,12 @@ impl MultiProp {
 
 impl Engine for MultiProp {
     fn check(&mut self) -> MpMcResult {
-        for i in 0..self.ts.bad.len() {
+        for i in 0..self.ts.num_prop() {
             self.tracer.trace_state(i, McState::Running(None));
         }
         if self.parallel {
             let results: Vec<_> = with_log_level(LevelFilter::Warn, || {
-                (0..self.ts.bad.len())
+                (0..self.ts.num_prop())
                     .into_par_iter()
                     .map(|i| {
                         let mut cfg = self.ic3_cfg.clone();
@@ -99,7 +99,7 @@ impl Engine for MultiProp {
                 self.set_result(bad, result);
             }
         } else {
-            for i in 0..self.ts.bad.len() {
+            for i in 0..self.ts.num_prop() {
                 let mut cfg = self.ic3_cfg.clone();
                 cfg.prop = Some(i);
                 let mut ic3 = IC3::new(cfg, self.ts.clone(), VarSymbols::default());
