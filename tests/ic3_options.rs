@@ -40,7 +40,10 @@ fn run_cli(args: &[&str]) -> (bool, String, String) {
 fn dynamic_and_mab_imply_no_drop_po() {
     for args in [["ic3", "--dynamic"], ["ic3", "--mab"]] {
         let (ok, stdout, stderr) = run_cli(&args);
-        assert!(ok && stdout.contains("SAT"), "{args:?}\n{stdout}\n{stderr}");
+        assert!(
+            ok && stdout.contains("SAT(p0)"),
+            "{args:?}\n{stdout}\n{stderr}"
+        );
     }
 }
 

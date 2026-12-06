@@ -214,12 +214,12 @@ impl Engine for BMC {
                 continue;
             };
             if r {
+                self.set_result(0, McResult::SAT(k));
                 if self.tracer.need_cert() {
                     let cex = self.cex();
                     self.tracer
                         .trace_cert(&McCertificate::Bl(McBlCertificate::SAT(cex)));
                 }
-                self.set_result(0, McResult::SAT(k));
                 return self.finish_checking();
             }
             self.set_result(0, McResult::Unknown(Some(k)));

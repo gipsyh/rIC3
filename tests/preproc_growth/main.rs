@@ -10,7 +10,7 @@ use std::path::Path;
 #[ignore = "slow: run the issue #211 regression manually in release mode"]
 fn ic3_model_is_unsat() {
     let model = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/preproc_growth/model.btor");
-    it::check(&model, &["ic3"], "UNSAT", false);
+    it::check(&model, &["ic3"], "UNSAT(p0)", false);
 }
 
 // https://github.com/gipsyh/rIC3/issues/211

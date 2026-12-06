@@ -3,17 +3,17 @@ use anyhow::{Context, bail};
 use clap::{ArgAction, Parser};
 use log::{Level, info};
 use rIC3::{
-    Engine, McResult,
+    Engine, McCertificate, McResult, McState,
     config::EngineConfig,
     create_bl_engine, create_wl_engine,
-    frontend::{certificate_check, frontend_from_model},
-    portfolio::{Portfolio, PortfolioConfig},
-    tracer::{LogTracer, witness_channel_tracer},
+    frontend::{Frontend, certificate_check, frontend_from_model},
+    portfolio::Portfolio,
+    tracer::{CertTracerIf, LogTracer, StateTracerIf, TracerIf},
     transys::TransysIf,
     ui::UiRenderer,
     utils::install_interrupt_handler,
 };
-use std::{fs, path::PathBuf, process::exit};
+use std::{fs, path::PathBuf, process::exit, sync::Mutex};
 
 #[derive(Parser, Debug, Clone)]
 pub struct CheckConfig {
@@ -43,25 +43,65 @@ pub struct CheckConfig {
     pub interrupt_statistic: bool,
 }
 
-fn report_res(chk: &CheckConfig, res: McResult) {
-    match res {
-        McResult::UNSAT => {
-            println!("UNSAT");
-            if chk.cex {
-                println!("0");
-            }
+impl CheckConfig {
+    fn need_cert(&self) -> bool {
+        self.cert.is_some() || self.certify || self.cex
+    }
+}
+
+struct CertTracer {
+    frontend: Mutex<Box<dyn Frontend>>,
+    chk: CheckConfig,
+}
+
+impl TracerIf for CertTracer {}
+
+#[intertrait::cast_to]
+impl CertTracerIf for CertTracer {
+    fn trace_cert(&mut self, c: &McCertificate) {
+        let is_sat = match c {
+            McCertificate::Bl(cert) => cert.is_sat(),
+            McCertificate::Wl(cert) => cert.is_sat(),
+        };
+        let frontend = self.frontend.get_mut().unwrap();
+        let cert = match c {
+            McCertificate::Bl(cert) => frontend.bl_certificate(cert.clone()),
+            McCertificate::Wl(cert) => frontend.wl_certificate(cert.clone()),
+        };
+        let cert = format!("{cert}");
+        if let Some(cert_path) = &self.chk.cert {
+            fs::write(cert_path, &cert).unwrap();
         }
-        McResult::SAT(_) => {
-            println!("SAT");
-            if chk.cex {
-                let cex = fs::read_to_string(chk.cert.as_ref().unwrap()).unwrap();
-                println!("{cex}");
-            }
+        if self.chk.cex && is_sat {
+            println!("{cert}");
         }
-        McResult::Unknown(_) => {
-            println!("UNKNOWN");
-            if chk.cex {
-                println!("2");
+        if self.chk.certify {
+            let tmp_cert;
+            let cert_path = match &self.chk.cert {
+                Some(path) => path.as_path(),
+                None => {
+                    tmp_cert = tempfile::NamedTempFile::new().unwrap();
+                    fs::write(tmp_cert.path(), &cert).unwrap();
+                    tmp_cert.path()
+                }
+            };
+            assert!(certificate_check(&self.chk.model, cert_path));
+        }
+    }
+}
+
+struct ResultTracer;
+
+impl TracerIf for ResultTracer {}
+
+#[intertrait::cast_to]
+impl StateTracerIf for ResultTracer {
+    fn trace_state(&mut self, prop: usize, state: McState) {
+        if let McState::Finished(res) = state {
+            match res {
+                McResult::UNSAT => println!("UNSAT(p{prop})"),
+                McResult::SAT(_) => println!("SAT(p{prop})"),
+                McResult::Unknown(_) => println!("UNKNOWN(p{prop})"),
             }
         }
     }
@@ -77,127 +117,56 @@ pub fn check(mut chk: CheckConfig, cfg: EngineConfig) -> anyhow::Result<()> {
         .canonicalize()
         .with_context(|| format!("failed to resolve model file: {}", chk.model.display()))?;
     info!("the model to be checked: {}", chk.model.display());
-    let mut tmp_cert = None;
-    if chk.cert.is_none() && (chk.certify || chk.cex) {
-        let tmp_cert_file = tempfile::NamedTempFile::new().unwrap();
-        chk.cert = Some(PathBuf::from(tmp_cert_file.path()));
-        tmp_cert = Some(tmp_cert_file);
-    }
-    if let EngineConfig::Portfolio(cfg) = cfg {
-        portfolio_main(chk, cfg)?;
-        drop(tmp_cert);
-        return Ok(());
-    }
 
     let tui = chk.ui.then(|| UiRenderer::new(cfg.as_ref())).flatten();
     let mut frontend = frontend_from_model(&chk.model)?;
-    let res = if cfg.is_wl() {
-        let (wts, _symbols) = frontend.wts();
-        let mut engine = create_wl_engine(cfg.clone(), wts);
-        engine.add_tracer(Box::new(LogTracer::new(cfg.as_ref())));
-        if let Some(tui) = tui.clone() {
-            engine.add_tracer(Box::new(tui.clone()));
-            engine.set_ui(tui);
+    let is_portfolio = cfg.is_portfolio();
+    let mut engine: Box<dyn Engine> = match cfg.clone() {
+        EngineConfig::Portfolio(pcfg) => {
+            let (ts, symbols) = frontend.ts();
+            info!("origin ts has {}", ts.statistic());
+            Box::new(Portfolio::new(ts, symbols, pcfg)?)
         }
-        let cert_rx = chk.cert.is_some().then(|| {
-            let (tx, rx) = witness_channel_tracer();
-            engine.add_tracer(Box::new(tx));
-            rx
-        });
-        let interrupt = install_interrupt_handler(engine.get_ctrl());
-        let res = engine.check();
-        engine.statistic();
-        if interrupt.is_interrupted() {
-            if let Some(tui) = tui {
-                tui.finish(McResult::Unknown(None));
-            }
-            exit(130);
+        _ if cfg.is_wl() => {
+            let (wts, _symbols) = frontend.wts();
+            create_wl_engine(cfg.clone(), wts)
         }
-        if let (Some(cert_path), Some(cert_rx)) = (&chk.cert, cert_rx)
-            && res.iter().all(|result| !result.is_unknown())
-        {
-            let cert = cert_rx.recv().unwrap().into_wl().unwrap();
-            let cert = frontend.wl_certificate(cert);
-            fs::write(cert_path, format!("{cert}")).unwrap();
+        _ => {
+            let (ts, symbols) = frontend.ts();
+            info!("origin ts has {}", ts.statistic());
+            create_bl_engine(cfg.clone(), ts, symbols)
         }
-        res
-    } else {
-        let (ts, symbols) = frontend.ts();
-        info!("origin ts has {}", ts.statistic());
-        let mut engine = create_bl_engine(cfg.clone(), ts, symbols);
-        engine.add_tracer(Box::new(LogTracer::new(cfg.as_ref())));
-        if let Some(tui) = tui.clone() {
-            engine.add_tracer(Box::new(tui.clone()));
-            engine.set_ui(tui);
-        }
-        let cert_rx = chk.cert.is_some().then(|| {
-            let (tx, rx) = witness_channel_tracer();
-            engine.add_tracer(Box::new(tx));
-            rx
-        });
-        let interrupt = install_interrupt_handler(engine.get_ctrl());
-        let res = engine.check();
-        engine.statistic();
-        if interrupt.is_interrupted() {
-            if let Some(tui) = tui {
-                tui.finish(McResult::Unknown(None));
-            }
-            exit(130);
-        }
-        if let (Some(cert_path), Some(cert_rx)) = (&chk.cert, cert_rx)
-            && res.iter().all(|result| !result.is_unknown())
-        {
-            let cert = cert_rx.recv().unwrap().into_bl().unwrap();
-            let cert = frontend.bl_certificate(cert);
-            fs::write(cert_path, format!("{cert}")).unwrap();
-        }
-        res
     };
-    for result in res.iter().copied() {
-        report_res(&chk, result);
-    }
-    if chk.certify && res.iter().all(|result| !result.is_unknown()) {
-        assert!(certificate_check(&chk.model, chk.cert.as_ref().unwrap()));
-    }
-    drop(tmp_cert);
-    Ok(())
-}
 
-pub fn portfolio_main(chk: CheckConfig, cfg: PortfolioConfig) -> anyhow::Result<()> {
-    let mut frontend = frontend_from_model(&chk.model)?;
-    let (ts, symbols) = frontend.ts();
-    info!("origin ts has {}", ts.statistic());
-    let mut engine = Portfolio::new(ts, symbols, cfg)?;
-    let cert_rx = chk.cert.is_some().then(|| {
-        let (tx, rx) = witness_channel_tracer();
-        engine.add_tracer(Box::new(tx));
-        rx
-    });
-    if chk.ui
-        && let Some(tui) = UiRenderer::new("Portfolio")
-    {
+    if !is_portfolio {
+        engine.add_tracer(Box::new(LogTracer::new(cfg.as_ref())));
+        if let Some(tui) = tui.clone() {
+            engine.add_tracer(Box::new(tui));
+        }
+    }
+    if let Some(tui) = tui.clone() {
         engine.set_ui(tui);
     }
-    // Do not register the ctrlc interrupt handler here: it spawns a background
-    // thread, and Portfolio::check forks workers afterwards. Forking after
-    // threads have been spawned can deadlock in the child process.
-    // let interrupt = install_interrupt_handler(engine.get_ctrl());
-    let res = engine.check();
-    // if interrupt.is_interrupted() {
-    //     exit(130);
-    // }
-    if let (Some(cert_path), Some(cert_rx)) = (&chk.cert, cert_rx)
-        && res.iter().all(|result| !result.is_unknown())
-    {
-        let cert = cert_rx.recv().unwrap().into_bl().unwrap();
-        let cert = frontend.bl_certificate(cert);
-        fs::write(cert_path, format!("{cert}")).unwrap();
+    engine.add_tracer(Box::new(ResultTracer));
+    if chk.need_cert() {
+        engine.add_tracer(Box::new(CertTracer {
+            frontend: Mutex::new(frontend),
+            chk,
+        }));
     }
-    for result in res.iter().copied() {
-        report_res(&chk, result);
-    }
-    if chk.certify && res.iter().all(|result| !result.is_unknown()) {
-        assert!(certificate_check(&chk.model, chk.cert.as_ref().unwrap()));
+
+    if is_portfolio {
+        engine.check();
+    } else {
+        let interrupt = install_interrupt_handler(engine.get_ctrl());
+        engine.check();
+        engine.statistic();
+        if interrupt.is_interrupted() {
+            if let Some(tui) = tui {
+                tui.finish(McResult::Unknown(None));
+            }
+            exit(130);
+        }
     }
     Ok(())
 }

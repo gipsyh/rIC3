@@ -25,7 +25,7 @@ fn onehot_ic3_writes_large_certificate() {
         output.status,
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(stdout, "UNSAT\n0\n");
+    assert_eq!(stdout, "UNSAT(p0)\n");
     let proof = fs::read_to_string(cert).unwrap();
     assert!(
         proof

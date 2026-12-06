@@ -47,7 +47,7 @@ fn run_cli(bad: u8, args: &[&str]) -> String {
 #[test]
 fn ic3_reports_reached_bound_without_proof() {
     let stdout = run_cli(3, &["ic3", "--end", "2"]);
-    assert!(stdout.ends_with("UNKNOWN\n"), "{stdout}");
+    assert!(stdout.contains("\nUNKNOWN(p0)\n"), "{stdout}");
     assert!(
         stdout.contains("IC3 reached bound 2, stopping search"),
         "{stdout}"
@@ -73,14 +73,14 @@ fn ic3_keeps_counterexamples_found_beyond_the_bound() {
         stdout.contains("IC3 found a counterexample for prop 0 at depth 127"),
         "{stdout}"
     );
-    assert!(stdout.contains("\nSAT\n"), "{stdout}");
+    assert!(stdout.contains("\nSAT(p0)\n"), "{stdout}");
     assert!(!stdout.contains("reached bound"), "{stdout}");
 }
 
 #[test]
 fn ic3_time_limit_zero_completes_no_depth() {
     let stdout = run_cli(0, &["ic3", "--end", "0", "--time-limit", "0"]);
-    assert!(stdout.ends_with("UNKNOWN\n"), "{stdout}");
+    assert!(stdout.contains("\nUNKNOWN(p0)\n"), "{stdout}");
     assert!(
         stdout.contains("IC3 finished prop 0 with unknown")
             && !stdout.contains("with unknown at bound"),
@@ -92,15 +92,14 @@ fn ic3_time_limit_zero_completes_no_depth() {
 fn unknown_does_not_request_a_certificate() {
     for engine_args in [&["ic3", "--end", "2"], &["bmc", "--end", "2"]] {
         let run = |prefix: &[&str]| run_cli(3, &[prefix, engine_args].concat());
-        // With --cex, UNKNOWN prints "2" in place of a witness.
-        for (option, expected) in [("--cex", "UNKNOWN\n2\n"), ("--certify", "UNKNOWN\n")] {
+        for option in ["--cex", "--certify"] {
             let stdout = run(&[option]);
-            assert!(stdout.ends_with(expected), "{stdout}");
+            assert!(stdout.contains("\nUNKNOWN(p0)\n"), "{stdout}");
         }
         let dir = tempfile::tempdir().unwrap();
         let cert = dir.path().join("bounded.cert");
         let stdout = run(&["--cert", cert.to_str().unwrap()]);
-        assert!(stdout.ends_with("UNKNOWN\n"), "{stdout}");
+        assert!(stdout.contains("\nUNKNOWN(p0)\n"), "{stdout}");
         assert!(!cert.exists(), "UNKNOWN must not create a certificate");
     }
 }

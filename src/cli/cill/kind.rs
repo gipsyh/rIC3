@@ -101,12 +101,12 @@ impl Engine for CIllKind {
         self.solver.add_clause(&[bad]);
         let res = self.solver.solve(&[]);
         if !res {
+            self.set_result(0, McResult::UNSAT);
             if self.tracer.need_cert() {
                 let proof = self.proof();
                 self.tracer
                     .trace_cert(&McCertificate::Bl(McBlCertificate::UNSAT(proof)));
             }
-            self.set_result(0, McResult::UNSAT);
             return self.finish_checking();
         }
         self.set_result(0, McResult::Unknown(Some(k)));

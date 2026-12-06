@@ -31,9 +31,9 @@ fn wl_bmc_agrees_with_bmc_through_depth_11() {
         .join("tests/wl_bmc_false_sat/vgasim_imgfifo-p040.btor2");
 
     // The bit-level engine rules out a counterexample through depth 11.
-    it::check(&model, &["bmc", "--end", "11"], "UNKNOWN", false);
-    it::check(&model, &["wl-bmc", "--end", "10"], "UNKNOWN", false);
+    it::check(&model, &["bmc", "--end", "11"], "UNKNOWN(p0)", false);
+    it::check(&model, &["wl-bmc", "--end", "10"], "UNKNOWN(p0)", false);
 
     // #209 incorrectly reported SAT at depth 11, even without --cex.
-    it::check(&model, &["wl-bmc", "--end", "11"], "UNKNOWN", false);
+    it::check(&model, &["wl-bmc", "--end", "11"], "UNKNOWN(p0)", false);
 }

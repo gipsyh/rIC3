@@ -318,6 +318,7 @@ impl PolyNexus {
         }
         if !result.is_unknown() {
             sched.resolve(prop);
+            self.set_result(prop, result);
             if self.tracer.need_cert() {
                 let cert =
                     cert.expect("polynexus worker returned a final result without certificate");
@@ -329,7 +330,6 @@ impl PolyNexus {
                 };
                 self.tracer.trace_cert(&McCertificate::Bl(cert));
             }
-            self.set_result(prop, result);
         } else {
             self.merge_and_trace(prop, result, unknown_bound);
         }

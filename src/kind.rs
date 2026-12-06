@@ -189,12 +189,12 @@ impl Engine for Kind {
                     continue;
                 };
                 if !res {
+                    self.set_result(0, McResult::UNSAT);
                     if self.tracer.need_cert() {
                         let proof = self.proof();
                         self.tracer
                             .trace_cert(&McCertificate::Bl(McBlCertificate::UNSAT(proof)));
                     }
-                    self.set_result(0, McResult::UNSAT);
                     return self.finish_checking();
                 }
             }
@@ -208,12 +208,12 @@ impl Engine for Kind {
                     continue;
                 };
                 if res {
+                    self.set_result(0, McResult::SAT(k));
                     if self.tracer.need_cert() {
                         let cex = self.cex();
                         self.tracer
                             .trace_cert(&McCertificate::Bl(McBlCertificate::SAT(cex)));
                     }
-                    self.set_result(0, McResult::SAT(k));
                     return self.finish_checking();
                 }
             }

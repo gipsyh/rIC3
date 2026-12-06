@@ -101,34 +101,34 @@ const ARRAY_INPUT: &str = "1 sort bitvec 2
 #[test]
 fn array_init_without_next_constrains_every_element() {
     let stdout = run_cli(ARRAY_INIT_NO_NEXT, &["ic3"]);
-    assert!(stdout.ends_with("UNSAT\n"), "{stdout}");
+    assert!(stdout.contains("\nUNSAT(p0)\n"), "{stdout}");
 }
 
 #[test]
 fn array_init_without_next_is_free_after_the_initial_frame() {
     let stdout = run_cli(ARRAY_INIT_NO_NEXT_FREE, &["--cex", "ic3"]);
-    assert!(stdout.contains("\nSAT\n"), "{stdout}");
+    assert!(stdout.contains("\nSAT(p0)\n"), "{stdout}");
     assert!(
         stdout.contains("\n#0\n0 [00] 0000\n0 [01] 0000\n0 [10] 0000\n0 [11] 0000\n@0\n#1\n"),
         "{stdout}"
     );
-    assert!(stdout.trim_end().ends_with("\n."), "{stdout}");
+    assert!(stdout.contains("\n.\n"), "{stdout}");
 }
 
 #[test]
 fn array_state_without_next_is_restored_in_the_witness() {
     let stdout = run_cli(ARRAY_WRITE_CHAIN_INIT, &["--cex", "ic3"]);
-    assert!(stdout.contains("\nSAT\n"), "{stdout}");
+    assert!(stdout.contains("\nSAT(p0)\n"), "{stdout}");
     // mem = write(initmem, 2, 3) in frame 0 and read(mem, 1) == 5 is the bad
     assert!(stdout.contains("\n1 [01] 0101\n1 [10] 0011\n"), "{stdout}");
-    assert!(stdout.trim_end().ends_with("\n."), "{stdout}");
+    assert!(stdout.contains("\n.\n"), "{stdout}");
 }
 
 #[test]
 fn array_input_is_restored_in_the_witness() {
     let stdout = run_cli(ARRAY_INPUT, &["--cex", "ic3"]);
-    assert!(stdout.contains("\nSAT\n"), "{stdout}");
+    assert!(stdout.contains("\nSAT(p0)\n"), "{stdout}");
     assert!(stdout.contains("\n@0\n0 [00] "), "{stdout}");
     assert!(stdout.contains("\n0 [01] 0101\n"), "{stdout}");
-    assert!(stdout.trim_end().ends_with("\n."), "{stdout}");
+    assert!(stdout.contains("\n.\n"), "{stdout}");
 }

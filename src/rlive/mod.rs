@@ -187,12 +187,12 @@ impl Engine for Rlive {
             assert!(self.level() == 0);
             self.add_trace(cex);
             if !self.block() {
+                self.set_result(0, McResult::SAT(0));
                 if self.tracer.need_cert() {
                     let cex = self.cex();
                     self.tracer
                         .trace_cert(&McCertificate::Bl(McBlCertificate::SAT(cex)));
                 }
-                self.set_result(0, McResult::SAT(0));
                 return self.finish_checking();
             }
         }

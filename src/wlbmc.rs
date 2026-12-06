@@ -68,12 +68,12 @@ impl Engine for WlBMC {
             self.load_trans_to(k);
             let assump = self.uts.next(&self.uts.ts.bad[0], k);
             if self.solver.solve(&[assump]) {
+                self.set_result(0, McResult::SAT(k));
                 if self.tracer.need_cert() {
                     let cex = self.cex();
                     self.tracer
                         .trace_cert(&McCertificate::Wl(McWlCertificate::SAT(cex)));
                 }
-                self.set_result(0, McResult::SAT(k));
                 return self.finish_checking();
             }
             self.set_result(0, McResult::Unknown(Some(k)));

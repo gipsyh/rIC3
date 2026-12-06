@@ -82,6 +82,7 @@ impl Engine for Cegar {
         loop {
             let res = self.model.ic3.check()[0];
             if !res.is_sat() || self.abstractor.is_none() {
+                self.set_result(0, res);
                 if self.tracer.need_cert() && !res.is_unknown() {
                     let cert = match res {
                         McResult::UNSAT => McWlCertificate::UNSAT(self.proof()),
@@ -90,7 +91,6 @@ impl Engine for Cegar {
                     };
                     self.tracer.trace_cert(&McCertificate::Wl(cert));
                 }
-                self.set_result(0, res);
                 return self.finish_checking();
             }
             let bl_cex = self.model.ic3.cex();

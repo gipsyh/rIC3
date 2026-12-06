@@ -87,12 +87,12 @@ impl Engine for WlKind {
                 self.load_bad_to(k - 1);
                 let bad_at_k = self.uts.next(&self.uts.ts.bad[0], k);
                 if !self.solver.solve(&[bad_at_k]) {
+                    self.set_result(0, McResult::UNSAT);
                     if self.tracer.need_cert() {
                         let proof = self.proof();
                         self.tracer
                             .trace_cert(&McCertificate::Wl(McWlCertificate::UNSAT(proof)));
                     }
-                    self.set_result(0, McResult::UNSAT);
                     return self.finish_checking();
                 }
             }
@@ -105,12 +105,12 @@ impl Engine for WlKind {
             assump.push(bad_at_k);
 
             if self.solver.solve(&assump) {
+                self.set_result(0, McResult::SAT(k));
                 if self.tracer.need_cert() {
                     let cex = self.cex();
                     self.tracer
                         .trace_cert(&McCertificate::Wl(McWlCertificate::SAT(cex)));
                 }
-                self.set_result(0, McResult::SAT(k));
                 return self.finish_checking();
             }
             self.set_result(0, McResult::Unknown(Some(k)));

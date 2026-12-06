@@ -206,13 +206,21 @@ impl Portfolio {
         match res {
             McResult::UNSAT => {
                 info!("{worker_name} proved the property");
-                self.accept_winner(worker_idx);
-                self.set_result(prop, res);
+                if let Some(cert) = self.accept_winner(worker_idx) {
+                    self.set_result(prop, res);
+                    if let Some(cert) = cert {
+                        self.tracer.trace_cert(&cert);
+                    }
+                }
             }
             McResult::SAT(d) => {
                 info!("{worker_name} found a counterexample at depth {d}");
-                self.accept_winner(worker_idx);
-                self.set_result(prop, res);
+                if let Some(cert) = self.accept_winner(worker_idx) {
+                    self.set_result(prop, res);
+                    if let Some(cert) = cert {
+                        self.tracer.trace_cert(&cert);
+                    }
+                }
             }
             McResult::Unknown(Some(d)) => {
                 if let McState::Running(_) = state
@@ -227,14 +235,12 @@ impl Portfolio {
         }
     }
 
-    fn accept_winner(&mut self, worker_idx: usize) {
+    fn accept_winner(&mut self, worker_idx: usize) -> Option<Option<McCertificate>> {
         if self.winner_idx.is_some() {
-            return;
+            return None;
         }
-        if self.tracer.need_cert() {
-            let Some(cert_rx) = self.engines[worker_idx].cert_rx.as_mut() else {
-                return;
-            };
+        let cert = if self.tracer.need_cert() {
+            let cert_rx = self.engines[worker_idx].cert_rx.as_mut()?;
             let cert = match cert_rx.recv() {
                 Ok(cert) => cert,
                 Err(err) => {
@@ -242,7 +248,7 @@ impl Portfolio {
                         "worker {} failed to send certificate ({err}); waiting for another worker",
                         self.engines[worker_idx].name
                     );
-                    return;
+                    return None;
                 }
             };
             let cert = match cert {
@@ -251,14 +257,17 @@ impl Portfolio {
                 }
                 McBlCertificate::SAT(cex) => McBlCertificate::SAT(self.rst.restore_cex(&cex)),
             };
-            self.tracer.trace_cert(&McCertificate::Bl(cert));
-        }
+            Some(McCertificate::Bl(cert))
+        } else {
+            None
+        };
         let worker = &self.engines[worker_idx];
         info!(
             "best worker: {}, configuration: {}",
             worker.name, worker.args
         );
         self.winner_idx = Some(worker_idx);
+        Some(cert)
     }
 
     fn reap_child(&mut self) -> Option<McResult> {
@@ -523,10 +532,10 @@ impl Engine for LightPortfolio {
                     Ok((r, cert)) => {
                         finished += 1;
                         if !r.is_unknown() {
+                            self.set_result(0, r);
                             if let Some(cert) = cert {
                                 self.tracer.trace_cert(&cert);
                             }
-                            self.set_result(0, r);
                             break;
                         }
                     }

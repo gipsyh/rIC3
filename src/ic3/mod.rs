@@ -214,6 +214,7 @@ impl IC3 {
     }
 
     fn finish_with_result(&mut self, result: McResult) -> MpMcResult {
+        self.set_result(0, result);
         if self.tracer.need_cert() && !result.is_unknown() {
             let cert = match result {
                 McResult::UNSAT => McBlCertificate::UNSAT(self.proof()),
@@ -222,7 +223,6 @@ impl IC3 {
             };
             self.tracer.trace_cert(&McCertificate::Bl(cert));
         }
-        self.set_result(0, result);
         self.finish_progress(result);
         self.finish_checking()
     }
