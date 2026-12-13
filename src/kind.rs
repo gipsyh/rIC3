@@ -47,7 +47,8 @@ impl Default for KindConfig {
 }
 
 impl KindConfig {
-    fn validate(&self) {
+    pub fn validate(&self, num_prop: usize) {
+        self.base.validate::<Kind>(num_prop);
         assert!(
             self.step == 1,
             "k-induction step should be 1, got {}",
@@ -59,7 +60,7 @@ impl KindConfig {
             self.start
         );
         assert!(
-            !self.local_proof || self.prop.is_some(),
+            !self.local_proof || self.prop.len() == 1,
             "A property ID must be specified for local proof."
         );
     }
@@ -98,13 +99,11 @@ impl TerminateCtrl for KindCtrl {
 
 impl Kind {
     pub fn new(cfg: KindConfig, mut ts: Transys) -> Self {
-        cfg.validate();
+        cfg.validate(ts.num_prop());
         let ots = ts.clone();
         let mut rst = Restore::new(&ts);
-        if let Some(prop) = cfg.prop
-            && !cfg.local_proof
-        {
-            ts.bad = LitVec::from(ts.bad[prop]);
+        if !cfg.local_proof {
+            ts.filter_props(&cfg.prop, &mut rst);
         }
         (ts, rst) = ts.preproc(&cfg.preproc, rst);
         ts.remove_gate_init(&mut rst);
@@ -112,10 +111,6 @@ impl Kind {
         ts.assert_constraint();
         if cfg.preproc.preproc {
             ts.simplify(&mut rst);
-        }
-        if cfg.prop.is_none() {
-            // keep bad literals
-            ts.compress_bads();
         }
         let ts = Box::new(ts);
         let mut uts = TransysUnroll::new(ts.deref());
@@ -128,7 +123,7 @@ impl Kind {
             base: EngineCtrl::new(),
             solver: Mutex::new(solver_ctrl),
         });
-        let mut base = EngineBase::new(ts.num_prop());
+        let mut base = EngineBase::new(ots.num_prop(), cfg.base.clone());
         base.ctrl = ctrl;
         Self {
             base,
@@ -160,9 +155,17 @@ impl Kind {
         }
     }
 
+    pub fn prop(&self) -> usize {
+        self.rst.bwd_prop(if self.cfg.local_proof {
+            self.cfg.prop[0]
+        } else {
+            0
+        })
+    }
+
     pub fn get_bad(&self, k: usize) -> Lit {
         let bad = if self.cfg.local_proof {
-            self.uts.ts.bad[self.cfg.prop.unwrap()]
+            self.uts.ts.bad[self.cfg.prop[0]]
         } else {
             self.uts.ts.bad[0]
         };
@@ -172,11 +175,12 @@ impl Kind {
 
 impl Engine for Kind {
     fn check(&mut self) -> MpMcResult {
+        let prop = self.prop();
         for k in self.cfg.start..=self.cfg.end {
             if self.ctrl.is_terminated() {
                 return self.finish_checking();
             }
-            self.tracer.trace_state(0, McState::Running(Some(k)));
+            self.tracer.trace_state(prop, McState::Running(Some(k)));
             self.uts.unroll_to(k);
             self.load_trans_to(k);
             if k > 0 {
@@ -189,7 +193,7 @@ impl Engine for Kind {
                     continue;
                 };
                 if !res {
-                    self.set_result(0, McResult::UNSAT);
+                    self.set_result(prop, McResult::UNSAT);
                     if self.tracer.need_cert() {
                         let proof = self.proof();
                         self.tracer
@@ -208,7 +212,7 @@ impl Engine for Kind {
                     continue;
                 };
                 if res {
-                    self.set_result(0, McResult::SAT(k));
+                    self.set_result(prop, McResult::SAT(k));
                     if self.tracer.need_cert() {
                         let cex = self.cex();
                         self.tracer
@@ -217,7 +221,7 @@ impl Engine for Kind {
                     return self.finish_checking();
                 }
             }
-            self.set_result(0, McResult::Unknown(Some(k)));
+            self.set_result(prop, McResult::Unknown(Some(k)));
         }
         info!("kind reached bound {}, stopping search", self.cfg.end);
         self.finish_checking()
@@ -345,7 +349,7 @@ impl Kind {
         assert_eq!(proof.input.len() + proof.latch.len(), sum + k);
         BlProof {
             proof,
-            prop: self.cfg.prop.unwrap_or(0),
+            prop: self.prop(),
         }
     }
 

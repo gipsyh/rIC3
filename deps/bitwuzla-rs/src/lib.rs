@@ -11,6 +11,13 @@ mod ffi;
 #[cfg(not(bitwuzla_stub))]
 pub use ffi::Bitwuzla;
 
+impl Bitwuzla {
+    /// Returns whether Bitwuzla was linked at build time (as opposed to the panic stub).
+    pub const fn is_available() -> bool {
+        cfg!(not(bitwuzla_stub))
+    }
+}
+
 #[cfg(all(test, not(bitwuzla_stub)))]
 mod tests {
     use super::*;

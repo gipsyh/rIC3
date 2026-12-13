@@ -22,6 +22,12 @@ pub struct CegarConfig {
     pub base: EngineConfigBase,
 }
 
+impl CegarConfig {
+    pub fn validate(&self, num_prop: usize) {
+        self.base.validate::<Cegar>(num_prop);
+    }
+}
+
 #[derive(Deref, DerefMut)]
 pub struct Cegar {
     #[deref]
@@ -40,10 +46,15 @@ struct ActiveModel {
 }
 
 impl Cegar {
-    pub fn new(cfg: CegarConfig, wts: WlTransys) -> Self {
+    pub fn new(cfg: CegarConfig, mut wts: WlTransys) -> Self {
+        cfg.validate(wts.bad.len());
+        let num_prop = wts.bad.len();
+        if let Some(&prop) = cfg.prop.first() {
+            wts.bad = vec![wts.bad[prop].clone()];
+        }
         let mut abstractor: Box<dyn CegarAbstractor> = Box::new(Uf::new(wts));
         let abstract_wts = abstractor.abstract_wts();
-        let base = EngineBase::new(1);
+        let base = EngineBase::new(num_prop, cfg.base.clone());
         let start = Instant::now();
         let model = Self::build_model(&cfg, abstract_wts, &base.ctrl, start);
         Self {
@@ -66,6 +77,7 @@ impl Cegar {
         let (ts, bb_map) = wts.bitblast_to_ts();
         let mut ic3_cfg = IC3Config::default();
         ic3_cfg.base = cfg.base.clone();
+        ic3_cfg.base.prop.clear();
         ic3_cfg.base.time_limit = cfg
             .base
             .time_limit
@@ -78,11 +90,12 @@ impl Cegar {
 
 impl Engine for Cegar {
     fn check(&mut self) -> MpMcResult {
-        self.tracer.trace_state(0, McState::Running(None));
+        let prop = self.cfg.prop.first().copied().unwrap_or(0);
+        self.tracer.trace_state(prop, McState::Running(None));
         loop {
             let res = self.model.ic3.check()[0];
             if !res.is_sat() || self.abstractor.is_none() {
-                self.set_result(0, res);
+                self.set_result(prop, res);
                 if self.tracer.need_cert() && !res.is_unknown() {
                     let cert = match res {
                         McResult::UNSAT => McWlCertificate::UNSAT(self.proof()),
@@ -121,7 +134,7 @@ impl Engine for Cegar {
 impl Cegar {
     fn proof(&mut self) -> WlProof {
         let mut proof = self.model.ic3.proof();
-        proof.prop = self.cfg.prop.unwrap_or(0);
+        proof.prop = self.cfg.prop.first().copied().unwrap_or(0);
         let proof = self.model.bb_map.restore_proof(&self.model.wts, &proof);
         match self.abstractor.as_ref() {
             Some(abstractor) => abstractor.proof(proof),
@@ -132,7 +145,9 @@ impl Cegar {
     fn cex(&mut self) -> WlCex {
         debug_assert!(self.abstractor.is_none());
         let bl_cex = self.model.ic3.cex();
-        self.model.bb_map.restore_cex(&bl_cex)
+        let mut cex = self.model.bb_map.restore_cex(&bl_cex);
+        cex.prop = self.cfg.prop.first().copied().unwrap_or(0);
+        cex
     }
 }
 

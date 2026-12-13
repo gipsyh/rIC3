@@ -47,7 +47,7 @@ impl IC3 {
         }
         let bad = self.tsctx.bad.clone();
         let id = if self.cfg.local_proof {
-            self.cfg.prop.unwrap()
+            self.cfg.prop[0]
         } else {
             0
         };

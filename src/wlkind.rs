@@ -6,7 +6,6 @@ use crate::{
 };
 use clap::Args;
 use derive_more::{Deref, DerefMut};
-use giputils::hash::GHashMap;
 use log::info;
 use logicrs::fol::{FolOp, Sort, Term};
 use serde::{Deserialize, Serialize};
@@ -15,6 +14,22 @@ use serde::{Deserialize, Serialize};
 pub struct WlKindConfig {
     #[command(flatten)]
     pub base: EngineConfigBase,
+}
+
+impl WlKindConfig {
+    pub fn validate(&self, num_prop: usize) {
+        self.base.validate::<WlKind>(num_prop);
+        assert!(
+            self.step == 1,
+            "k-induction step should be 1, got {}",
+            self.step
+        );
+        assert!(
+            self.start == 0,
+            "k-induction start should be 0, got {}",
+            self.start
+        );
+    }
 }
 
 #[derive(Deref, DerefMut)]
@@ -27,23 +42,25 @@ pub struct WlKind {
     solver: bitwuzla::Bitwuzla,
     solver_trans_k: usize,
     solver_bad_k: usize,
-    owts: WlTransys,
 }
 
 impl WlKind {
     pub fn new(cfg: WlKindConfig, mut wts: WlTransys) -> Self {
-        let owts = wts.clone();
-        wts.compress_bads();
+        cfg.validate(wts.bad.len());
+        let num_prop = wts.bad.len();
+        if let Some(&prop) = cfg.prop.first() {
+            wts.bad = vec![wts.bad[prop].clone()];
+        }
         let uts = WlTransysUnroll::new(wts);
         let solver = bitwuzla::Bitwuzla::new();
+        let base = EngineBase::new(num_prop, cfg.base.clone());
         Self {
-            base: EngineBase::new(1),
+            base,
             uts,
             cfg,
             solver,
             solver_trans_k: 0,
             solver_bad_k: 0,
-            owts,
         }
     }
 
@@ -69,6 +86,7 @@ impl WlKind {
 
 impl Engine for WlKind {
     fn check(&mut self) -> MpMcResult {
+        let prop = self.cfg.prop.first().copied().unwrap_or(0);
         let step = self.cfg.step as usize;
         assert!(step == 1, "k-induction step should be 1, got {step}");
         assert!(
@@ -80,14 +98,14 @@ impl Engine for WlKind {
             if self.ctrl.is_terminated() {
                 return self.finish_checking();
             }
-            self.tracer.trace_state(0, McState::Running(Some(k)));
+            self.tracer.trace_state(prop, McState::Running(Some(k)));
             self.uts.unroll_to(k);
             self.load_trans_to(k);
             if k > 0 {
                 self.load_bad_to(k - 1);
                 let bad_at_k = self.uts.next(&self.uts.ts.bad[0], k);
                 if !self.solver.solve(&[bad_at_k]) {
-                    self.set_result(0, McResult::UNSAT);
+                    self.set_result(prop, McResult::UNSAT);
                     if self.tracer.need_cert() {
                         let proof = self.proof();
                         self.tracer
@@ -105,7 +123,7 @@ impl Engine for WlKind {
             assump.push(bad_at_k);
 
             if self.solver.solve(&assump) {
-                self.set_result(0, McResult::SAT(k));
+                self.set_result(prop, McResult::SAT(k));
                 if self.tracer.need_cert() {
                     let cex = self.cex();
                     self.tracer
@@ -113,7 +131,7 @@ impl Engine for WlKind {
                 }
                 return self.finish_checking();
             }
-            self.set_result(0, McResult::Unknown(Some(k)));
+            self.set_result(prop, McResult::Unknown(Some(k)));
         }
         info!("kind reached bound {}, stopping search", self.cfg.end);
         self.finish_checking()
@@ -123,21 +141,7 @@ impl Engine for WlKind {
 impl WlKind {
     fn cex(&mut self) -> WlCex {
         let mut cex = self.uts.cex(&mut self.solver);
-        let mut cache = GHashMap::new();
-        let mut ilmap = GHashMap::new();
-        for i in self.owts.input.iter().chain(self.owts.latch.iter()) {
-            ilmap.insert(i, self.uts.next(i, self.uts.num_unroll));
-        }
-        let bads: Vec<_> = self
-            .owts
-            .bad
-            .iter()
-            .map(|b| b.cached_apply(&|t| ilmap.get(t).cloned(), &mut cache))
-            .collect();
-        cex.prop = bads
-            .into_iter()
-            .position(|b| self.solver.sat_value(&b).is_some_and(|v| v.bool()))
-            .unwrap();
+        cex.prop = self.cfg.prop.first().copied().unwrap_or(0);
         cex
     }
 
@@ -204,7 +208,7 @@ impl WlKind {
         proof.bad = vec![Term::new_op_fold(FolOp::Or, bads)];
         WlProof {
             proof,
-            prop: self.cfg.prop.unwrap_or(0),
+            prop: self.cfg.prop.first().copied().unwrap_or(0),
         }
     }
 }

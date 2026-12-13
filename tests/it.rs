@@ -106,7 +106,12 @@ pub fn check(model: &Path, args: &[&str], expected: &str, certify: bool) {
     assert!(status.success(), "{context}");
     let results: Vec<_> = stdout
         .lines()
-        .filter(|line| matches!(*line, "SAT(p0)" | "UNSAT(p0)" | "UNKNOWN(p0)"))
+        .filter(|line| {
+            (line.starts_with("SAT(p")
+                || line.starts_with("UNSAT(p")
+                || line.starts_with("UNKNOWN(p"))
+                && line.ends_with(')')
+        })
         .collect();
     assert_eq!(results, [expected], "{context}");
 }

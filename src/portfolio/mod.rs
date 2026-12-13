@@ -5,8 +5,7 @@ use self::lemma_mgr::LemmaMgr;
 use self::ui::PortfolioUi;
 use crate::config::{EngineConfig, EngineConfigBase, PreprocConfig, WorkerConfigs};
 use crate::tracer::witness_channel_tracer;
-use crate::transys::Transys;
-use crate::transys::certify::Restore;
+use crate::transys::{Transys, TransysIf, certify::Restore};
 use crate::ui::UiRenderer;
 use crate::utils::{
     CertIpcRx, CertIpcTx, LemmaIpcRx, LemmaIpcTx, StateIpcRx, StateIpcTx, install_interrupt_handler,
@@ -62,6 +61,12 @@ impl Default for PortfolioConfig {
     fn default() -> Self {
         let cfg = EngineConfig::parse_from(["", "portfolio"]);
         cfg.into_portfolio().unwrap()
+    }
+}
+
+impl PortfolioConfig {
+    pub fn validate(&self, num_prop: usize) {
+        self.base.validate::<Portfolio>(num_prop);
     }
 }
 
@@ -126,9 +131,11 @@ impl Worker {
 }
 
 impl Portfolio {
-    pub fn new(ts: Transys, sym: VarSymbols, cfg: PortfolioConfig) -> anyhow::Result<Self> {
-        let rst = Restore::new(&ts);
+    pub fn new(mut ts: Transys, sym: VarSymbols, cfg: PortfolioConfig) -> anyhow::Result<Self> {
+        cfg.validate(ts.num_prop());
+        let mut rst = Restore::new(&ts);
         let ots = ts.clone();
+        ts.filter_props(&cfg.prop, &mut rst);
         let (ts, rst) = ts.preproc(&cfg.preproc, rst);
         let mut engines = Vec::new();
         let mut new_engine = |name, args: &str| {
@@ -150,8 +157,9 @@ impl Portfolio {
             new_engine(name.clone(), &args)
                 .with_context(|| format!("invalid portfolio worker `{name}`"))?;
         }
+        let base = EngineBase::new(ots.num_prop(), cfg.base.clone());
         Ok(Self {
-            base: EngineBase::new(1),
+            base,
             ts,
             ots,
             sym,
@@ -193,6 +201,7 @@ impl Portfolio {
     }
 
     fn on_state_trace(&mut self, worker_idx: usize, prop: usize, state: McState) {
+        let prop = self.rst.bwd_prop(prop);
         let res = match state {
             McState::Waiting => return,
             McState::Running(d) => McResult::Unknown(d),
@@ -406,7 +415,8 @@ impl Engine for Portfolio {
         let interrupt = install_interrupt_handler(self.ctrl.clone());
 
         let start = Instant::now();
-        self.tracer.trace_state(0, McState::Running(None));
+        let prop = self.rst.bwd_prop(0);
+        self.tracer.trace_state(prop, McState::Running(None));
         loop {
             if self.ctrl.is_terminated() || self.cfg.time_limit_hit(start) {
                 self.terminate_running();
@@ -421,7 +431,7 @@ impl Engine for Portfolio {
             }
 
             if self.running.is_empty() {
-                let res = self.result[0];
+                let res = self.result[prop];
                 let _ = lemma_mgr_join.map(|j| j.join());
                 if let Some(ui) = self.ui.as_ref() {
                     ui.finish(res);
@@ -475,7 +485,7 @@ impl LightPortfolio {
         ecfgs: Vec<EngineConfig>,
     ) -> Self {
         Self {
-            base: EngineBase::new(1),
+            base: EngineBase::new(1, Default::default()),
             cfg,
             ecfgs,
             ts,

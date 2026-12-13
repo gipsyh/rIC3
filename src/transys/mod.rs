@@ -12,6 +12,7 @@ mod simp;
 mod simulate;
 pub mod unroll;
 
+use crate::transys::certify::Restore;
 pub use ctx::*;
 use giputils::hash::{GHashMap, GHashSet};
 use logicrs::{DagCnf, Lit, LitFixedVec, LitVec, LitVvec, Var, VarVMap, satif::Satif};
@@ -239,6 +240,15 @@ impl Transys {
         let iv = self.new_var();
         self.add_latch(iv, Some(Lit::TRUE), Lit::FALSE);
         iv
+    }
+
+    pub fn filter_props(&mut self, props: &[usize], rst: &mut Restore) {
+        if props.is_empty() {
+            return;
+        }
+        let bad = take(&mut self.bad);
+        self.bad = props.iter().map(|&p| bad[p]).collect();
+        rst.filter_props(props);
     }
 
     pub fn compress_bads(&mut self) {

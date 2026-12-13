@@ -49,6 +49,12 @@ impl Default for BMCConfig {
     }
 }
 
+impl BMCConfig {
+    pub fn validate(&self, num_prop: usize) {
+        self.base.validate::<BMC>(num_prop);
+    }
+}
+
 #[derive(Deref, DerefMut)]
 pub struct BMC {
     #[deref]
@@ -85,9 +91,11 @@ impl TerminateCtrl for BmcCtrl {
 
 impl BMC {
     pub fn new(cfg: BMCConfig, mut ts: Transys) -> Self {
-        ts.compress_bads();
+        cfg.validate(ts.num_prop());
+        let num_prop = ts.num_prop();
         let mut rng = StdRng::seed_from_u64(cfg.rseed);
-        let rst = Restore::new(&ts);
+        let mut rst = Restore::new(&ts);
+        ts.filter_props(&cfg.prop, &mut rst);
         let (ts, rst) = ts.preproc(&cfg.preproc, rst);
         let mut ts = ts.remove_dep();
         ts.assert_constraint();
@@ -113,7 +121,7 @@ impl BMC {
         } else {
             cfg.step as usize
         };
-        let mut base = EngineBase::new(ts.num_prop());
+        let mut base = EngineBase::new(num_prop, cfg.base.clone());
         base.ctrl = ctrl;
         Self {
             base,
@@ -176,6 +184,7 @@ impl BMC {
 
 impl Engine for BMC {
     fn check(&mut self) -> MpMcResult {
+        let prop = self.rst.bwd_prop(0);
         let start = Instant::now();
         for k in (self.cfg.start..=self.cfg.end).step_by(self.step) {
             if self.ctrl.is_terminated() {
@@ -190,7 +199,7 @@ impl Engine for BMC {
                 let remain = limit - time;
                 time_limit = Some(time_limit.map_or(remain, |tl| tl.min(remain)));
             }
-            self.tracer.trace_state(0, McState::Running(Some(k)));
+            self.tracer.trace_state(prop, McState::Running(Some(k)));
             self.extract_invariant();
             self.uts.unroll_to(k);
             self.extend_slv_to(k);
@@ -214,7 +223,7 @@ impl Engine for BMC {
                 continue;
             };
             if r {
-                self.set_result(0, McResult::SAT(k));
+                self.set_result(prop, McResult::SAT(k));
                 if self.tracer.need_cert() {
                     let cex = self.cex();
                     self.tracer
@@ -222,7 +231,7 @@ impl Engine for BMC {
                 }
                 return self.finish_checking();
             }
-            self.set_result(0, McResult::Unknown(Some(k)));
+            self.set_result(prop, McResult::Unknown(Some(k)));
             if self.cfg.kissat {
                 self.reset_solver();
             }

@@ -1,20 +1,21 @@
 use crate::{
-    bmc::BMCConfig, cegar::CegarConfig, ic3::IC3Config, kind::KindConfig, mp::MultiPropConfig,
-    polynexus::PolyNexusConfig, portfolio::PortfolioConfig, rlive::RliveConfig, wlbmc::WlBMCConfig,
-    wlkind::WlKindConfig,
+    Engine, bmc::BMCConfig, cegar::CegarConfig, ic3::IC3Config, kind::KindConfig,
+    mp::MultiPropConfig, polynexus::PolyNexusConfig, portfolio::PortfolioConfig,
+    rlive::RliveConfig, wlbmc::WlBMCConfig, wlkind::WlKindConfig,
 };
 use clap::{ArgAction, Args, Parser};
+use derive_more::{Deref, DerefMut};
 use enum_as_inner::EnumAsInner;
-use giputils::hash::GHashMap;
+use giputils::hash::{GHashMap, GHashSet};
 use serde::{Deserialize, Serialize};
 use std::{iter, time::Instant};
 use strum::AsRefStr;
 
 #[derive(Parser, Debug, Clone, Serialize, Deserialize)]
 pub struct EngineConfigBase {
-    /// Property ID. If not specified, all properties are checked.
-    #[arg(long = "prop")]
-    pub prop: Option<usize>,
+    /// Property IDs. If not specified, all properties are checked.
+    #[arg(long = "prop", value_delimiter = ',', num_args = 1..)]
+    pub prop: Vec<usize>,
 
     /// Start bound
     #[arg(long = "start", default_value_t = 0)]
@@ -42,12 +43,36 @@ impl EngineConfigBase {
         self.time_limit
             .is_some_and(|t| start.elapsed().as_secs() >= t)
     }
+
+    pub fn validate<E: Engine>(&self, num_prop: usize) {
+        assert!(
+            self.start <= self.end,
+            "start ({}) cannot be greater than end ({})",
+            self.start,
+            self.end
+        );
+        let mut seen = GHashSet::new();
+        for &p in &self.prop {
+            assert!(
+                p < num_prop,
+                "property ID {p} out of range (model has {num_prop} properties)"
+            );
+            assert!(seen.insert(p), "duplicate property ID {p}");
+        }
+        if !E::support_multi_prop() {
+            let is_multi = self.prop.len() > 1 || (self.prop.is_empty() && num_prop > 1);
+            assert!(
+                !is_multi,
+                "current engine does not support solving multiple properties"
+            );
+        }
+    }
 }
 
 impl Default for EngineConfigBase {
     fn default() -> Self {
         Self {
-            prop: None,
+            prop: Vec::new(),
             start: 0,
             end: usize::MAX,
             step: 1,
@@ -57,7 +82,9 @@ impl Default for EngineConfigBase {
     }
 }
 
-#[derive(Parser, Clone, Debug, Serialize, Deserialize, AsRefStr, EnumAsInner)]
+#[derive(Parser, Clone, Debug, Serialize, Deserialize, AsRefStr, EnumAsInner, Deref, DerefMut)]
+#[deref(forward)]
+#[deref_mut(forward)]
 pub enum EngineConfig {
     /// ic3
     IC3(IC3Config),

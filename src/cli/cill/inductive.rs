@@ -48,10 +48,10 @@ impl CIll {
                                 cfg.inn = !lp;
                                 cfg.pred_prop = lp;
                                 cfg.preproc.preproc = !lp;
-                                cfg.prop = Some(i);
+                                cfg.prop = vec![i];
                                 let mut ic3 =
                                     IC3::new(cfg.clone(), self.ts.clone(), VarSymbols::default());
-                                let res = ic3.check()[0];
+                                let res = ic3.check()[i];
                                 let inv = ic3.invariant();
                                 let res = matches!(res, McResult::UNSAT);
                                 (res, inv, res as u32 * (lp as u32 + 1))

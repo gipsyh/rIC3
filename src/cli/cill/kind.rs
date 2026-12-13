@@ -37,7 +37,7 @@ impl CIllKind {
         uts.enable_simple_path();
         let solver: Box<dyn Satif> = Box::new(kissat::Kissat::new());
         Self {
-            base: EngineBase::new(1),
+            base: EngineBase::new(1, Default::default()),
             prop,
             uts,
             _ts: ts,

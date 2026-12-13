@@ -17,22 +17,19 @@ pub struct MultiPropConfig {
     #[deref]
     #[deref_mut]
     #[command(flatten)]
-    base: EngineConfigBase,
+    pub base: EngineConfigBase,
 
     #[command(flatten)]
-    preproc: PreprocConfig,
+    pub preproc: PreprocConfig,
 
     /// Disable parallel checking
     #[arg(long = "no-parallel", action = ArgAction::SetFalse, default_value_t = true)]
-    parallel: bool,
+    pub parallel: bool,
 }
 
 impl MultiPropConfig {
-    pub fn validate(&self) {
-        assert!(
-            self.prop.is_none(),
-            "Cannot specify prop in a multi-prop engine."
-        );
+    pub fn validate(&self, num_prop: usize) {
+        self.base.validate::<MultiProp>(num_prop);
     }
 }
 
@@ -41,19 +38,21 @@ pub struct MultiProp {
     #[deref]
     #[deref_mut]
     pub base: EngineBase,
+    cfg: MultiPropConfig,
     // ots: Transys,
     ts: Transys,
-    // rst: Restore,
+    rst: Restore,
     ic3: Vec<IC3>,
     ic3_cfg: IC3Config,
-    parallel: bool,
 }
 
 impl MultiProp {
-    pub fn new(cfg: MultiPropConfig, ts: Transys) -> Self {
-        cfg.validate();
+    pub fn new(cfg: MultiPropConfig, mut ts: Transys) -> Self {
+        cfg.validate(ts.num_prop());
+        let num_prop = ts.num_prop();
         // let ots = ts.clone();
-        let rst = Restore::new(&ts);
+        let mut rst = Restore::new(&ts);
+        ts.filter_props(&cfg.prop, &mut rst);
         let (mut ts, mut rst) = ts.preproc(&cfg.preproc, rst);
         ts.remove_gate_init(&mut rst);
         let mut ic3_cfg = IC3Config::default();
@@ -62,16 +61,15 @@ impl MultiProp {
         ic3_cfg.inn = false;
         ic3_cfg.preproc.frts = false;
         ic3_cfg.preproc.scorr = false;
-        let parallel = cfg.parallel;
-        let base = EngineBase::new(ts.num_prop());
+        let base = EngineBase::new(num_prop, cfg.base.clone());
         Self {
             base,
+            cfg,
             // ots,
             ts,
-            // rst,
+            rst,
             ic3: Vec::new(),
             ic3_cfg,
-            parallel,
         }
     }
 }
@@ -79,35 +77,42 @@ impl MultiProp {
 impl Engine for MultiProp {
     fn check(&mut self) -> MpMcResult {
         for i in 0..self.ts.num_prop() {
-            self.tracer.trace_state(i, McState::Running(None));
+            let prop = self.rst.bwd_prop(i);
+            self.tracer.trace_state(prop, McState::Running(None));
         }
-        if self.parallel {
+        if self.cfg.parallel {
             let results: Vec<_> = with_log_level(LevelFilter::Warn, || {
                 (0..self.ts.num_prop())
                     .into_par_iter()
                     .map(|i| {
                         let mut cfg = self.ic3_cfg.clone();
-                        cfg.prop = Some(i);
+                        cfg.prop = vec![i];
                         let mut ic3 = IC3::new(cfg, self.ts.clone(), VarSymbols::default());
-                        let result = ic3.check()[0];
-                        (ic3, result)
+                        let result = ic3.check()[i];
+                        (i, ic3, result)
                     })
                     .collect()
             });
-            for (bad, (ic3, result)) in results.into_iter().enumerate() {
+            for (bad, ic3, result) in results {
                 self.ic3.push(ic3);
-                self.set_result(bad, result);
+                let prop = self.rst.bwd_prop(bad);
+                self.set_result(prop, result);
             }
         } else {
             for i in 0..self.ts.num_prop() {
                 let mut cfg = self.ic3_cfg.clone();
-                cfg.prop = Some(i);
+                cfg.prop = vec![i];
                 let mut ic3 = IC3::new(cfg, self.ts.clone(), VarSymbols::default());
-                let result = ic3.check()[0];
+                let result = ic3.check()[i];
                 self.ic3.push(ic3);
-                self.set_result(i, result);
+                let prop = self.rst.bwd_prop(i);
+                self.set_result(prop, result);
             }
         }
         self.finish_checking()
+    }
+
+    fn support_multi_prop() -> bool {
+        true
     }
 }

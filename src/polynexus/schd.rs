@@ -29,7 +29,7 @@ impl Scheduler {
         let mut cfg = cfg
             .into_ic3()
             .unwrap_or_else(|_| panic!("polynexus worker config `{name}` is not ic3"));
-        cfg.prop = Some(prop);
+        cfg.prop = vec![prop];
         Some((prop, cfg))
     }
 

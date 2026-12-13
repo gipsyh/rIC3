@@ -20,7 +20,7 @@ pub mod wlkind;
 pub mod wltransys;
 
 use crate::{
-    config::EngineConfig,
+    config::{EngineConfig, EngineConfigBase},
     tracer::{ExtractorIf, Tracer, TracerIf},
     transys::{
         Transys,
@@ -141,14 +141,16 @@ pub struct EngineBase {
     pub result: MpMcResult,
     pub tracer: Tracer,
     pub ctrl: Arc<dyn TerminateCtrl>,
+    cfg: EngineConfigBase,
 }
 
 impl EngineBase {
-    pub fn new(num_prop: usize) -> Self {
+    pub fn new(num_prop: usize, cfg: EngineConfigBase) -> Self {
         Self {
             tracer: Tracer::new(),
             ctrl: Arc::new(EngineCtrl::new()),
             result: MpMcResult::new(num_prop),
+            cfg,
         }
     }
 
@@ -162,9 +164,18 @@ impl EngineBase {
     }
 
     pub fn finish_checking(&mut self) -> MpMcResult {
-        for (prop, &res) in self.result.iter().enumerate() {
-            if res.is_unknown() {
-                self.tracer.trace_state(prop, McState::Finished(res));
+        if self.cfg.prop.is_empty() {
+            for (prop, &res) in self.result.iter().enumerate() {
+                if res.is_unknown() {
+                    self.tracer.trace_state(prop, McState::Finished(res));
+                }
+            }
+        } else {
+            for &prop in &self.cfg.prop {
+                let res = self.result[prop];
+                if res.is_unknown() {
+                    self.tracer.trace_state(prop, McState::Finished(res));
+                }
             }
         }
         self.result.clone()
@@ -173,6 +184,13 @@ impl EngineBase {
 
 pub trait Engine: Send + Deref<Target = EngineBase> + DerefMut {
     fn check(&mut self) -> MpMcResult;
+
+    fn support_multi_prop() -> bool
+    where
+        Self: Sized,
+    {
+        false
+    }
 
     fn add_tracer(&mut self, tracer: Box<dyn TracerIf>) {
         self.tracer.add_tracer(tracer);

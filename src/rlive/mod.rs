@@ -39,6 +39,12 @@ pub struct RliveConfig {
     pub preproc: PreprocConfig,
 }
 
+impl RliveConfig {
+    pub fn validate(&self, num_prop: usize) {
+        self.base.validate::<Rlive>(num_prop);
+    }
+}
+
 impl Rlive {
     #[inline]
     fn level(&self) -> usize {
@@ -133,6 +139,8 @@ impl Rlive {
 impl Rlive {
     pub fn new(cfg: RliveConfig, mut ts: Transys) -> Self {
         warn!("rlive is unstable, use with caution");
+        let num_prop = usize::from(!ts.justice.is_empty());
+        cfg.validate(num_prop);
         assert!(!ts.justice.is_empty(), "rlive requires justice property");
         let mut rst = Restore::new(&ts);
         ts.normalize_justice();
@@ -152,8 +160,9 @@ impl Rlive {
         let rcfg =
             EngineConfig::parse_from("ic3 --no-pred-prop --full-bad --no-preproc".split(' '));
         let rcfg = rcfg.into_ic3().unwrap();
+        let base = EngineBase::new(1, cfg.base.clone());
         Self {
-            base: EngineBase::new(1),
+            base,
             cfg,
             ts,
             rcfg: rcfg.clone(),

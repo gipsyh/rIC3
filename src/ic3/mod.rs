@@ -129,7 +129,8 @@ impl Default for IC3Config {
 }
 
 impl IC3Config {
-    fn validate(&self) {
+    pub fn validate(&self, num_prop: usize) {
+        self.base.validate::<IC3>(num_prop);
         assert!(
             !(self.dynamic && self.drop_po),
             "cannot enable both dynamic and drop-po"
@@ -150,7 +151,7 @@ impl IC3Config {
         if self.local_proof {
             assert!(self.pred_prop, "local-proof should used with pred-prop");
             assert!(
-                self.prop.is_some(),
+                self.prop.len() == 1,
                 "A property ID must be specified for local proof."
             );
         }
@@ -190,6 +191,14 @@ pub struct IC3 {
 }
 
 impl IC3 {
+    fn prop(&self) -> usize {
+        self.rst.bwd_prop(if self.cfg.local_proof {
+            self.cfg.prop[0]
+        } else {
+            0
+        })
+    }
+
     /// Terminated via `ctrl` or past `cfg.time_limit`.
     fn is_interrupted(&self) -> bool {
         self.ctrl.is_terminated()
@@ -204,7 +213,8 @@ impl IC3 {
     fn complete_depth(&mut self, depth: usize) -> Option<McResult> {
         self.completed_depth = Some(depth);
         let result = McResult::Unknown(Some(depth));
-        self.set_result(0, result);
+        let prop = self.prop();
+        self.set_result(prop, result);
         if depth < self.cfg.end {
             return None;
         }
@@ -214,7 +224,8 @@ impl IC3 {
     }
 
     fn finish_with_result(&mut self, result: McResult) -> MpMcResult {
-        self.set_result(0, result);
+        let prop = self.prop();
+        self.set_result(prop, result);
         if self.tracer.need_cert() && !result.is_unknown() {
             let cert = match result {
                 McResult::UNSAT => McBlCertificate::UNSAT(self.proof()),
@@ -266,16 +277,12 @@ impl IC3 {
 
 impl IC3 {
     pub fn new(cfg: IC3Config, mut ts: Transys, symbols: VarSymbols) -> Self {
-        cfg.validate();
+        cfg.validate(ts.num_prop());
         let ots = ts.clone();
-        if let Some(prop) = cfg.prop {
-            if !cfg.local_proof {
-                ts.bad = LitVec::from(ts.bad[prop]);
-            }
-        } else {
-            ts.compress_bads();
+        let mut rst = Restore::new(&ts);
+        if !cfg.local_proof {
+            ts.filter_props(&cfg.prop, &mut rst);
         }
-        let rst = Restore::new(&ts);
         let rng = StdRng::seed_from_u64(cfg.rseed);
         let statistic = Statistic::default();
         let (mut ts, mut rst) = ts.preproc(&cfg.preproc, rst);
@@ -290,10 +297,7 @@ impl IC3 {
         let predprop = if cfg.pred_prop {
             let mut uts = TransysUnroll::new(ts.deref());
             uts.unroll();
-            Some(PredProp::new(
-                uts,
-                cfg.local_proof.then(|| cfg.prop.unwrap()),
-            ))
+            Some(PredProp::new(uts, cfg.local_proof.then(|| cfg.prop[0])))
         } else {
             None
         };
@@ -304,8 +308,9 @@ impl IC3 {
         let lift = TsLift::new(TransysUnroll::new(&ts));
         let localabs = LocalAbs::new(&ts, &cfg);
         let mab = mab::CtxMab::new(cfg.mab_alpha, cfg.mab_lambda);
+        let base = EngineBase::new(ots.num_prop(), cfg.base.clone());
         Self {
-            base: EngineBase::new(1),
+            base,
             cfg,
             ts,
             symbols,
@@ -347,8 +352,9 @@ impl IC3 {
 
 impl Engine for IC3 {
     fn check(&mut self) -> MpMcResult {
+        let prop = self.prop();
         if self.predprop.is_some() {
-            self.tracer.trace_state(0, McState::Running(Some(0)));
+            self.tracer.trace_state(prop, McState::Running(Some(0)));
             if !self.prep_prop_base() {
                 return self.finish_with_result(McResult::SAT(0));
             }
@@ -360,7 +366,7 @@ impl Engine for IC3 {
         self.render_progress();
         loop {
             let depth = self.level() + usize::from(self.predprop.is_some());
-            self.tracer.trace_state(0, McState::Running(Some(depth)));
+            self.tracer.trace_state(prop, McState::Running(Some(depth)));
             let start = Instant::now();
             debug!("blocking phase begin");
             loop {
@@ -463,7 +469,7 @@ impl IC3 {
         proof.bad = LitVec::from(proof.rel.new_or([invariants, bad]));
         BlProof {
             proof,
-            prop: self.cfg.prop.unwrap_or(0),
+            prop: self.prop(),
         }
     }
 

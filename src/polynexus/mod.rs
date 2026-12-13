@@ -48,6 +48,12 @@ pub struct PolyNexusConfig {
     pub workers: Option<usize>,
 }
 
+impl PolyNexusConfig {
+    pub fn validate(&self, num_prop: usize) {
+        self.base.validate::<PolyNexus>(num_prop);
+    }
+}
+
 type WorkerDoneTx = IpcSender<WorkerDone>;
 type WorkerReceivers = (StateIpcRx, IpcReceiver<WorkerDone>);
 
@@ -76,12 +82,13 @@ pub struct PolyNexus {
 
 impl PolyNexus {
     pub fn new(cfg: PolyNexusConfig, ts: Transys, results: MpMcResult) -> Self {
+        cfg.validate(ts.num_prop());
         let ots = ts.clone();
         let rst = Restore::new(&ts);
         let (ts, mut rst) = ts.preproc(&cfg.preproc, rst);
         let mut ts = ts;
         ts.remove_gate_init(&mut rst);
-        let mut base = EngineBase::new(0);
+        let mut base = EngineBase::new(0, cfg.base.clone());
         base.result = results;
         Self {
             base,
@@ -155,7 +162,7 @@ impl PolyNexus {
             ic3.add_tracer(Box::new(cert_tx));
             cert_rx
         });
-        let result = ic3.check()[0];
+        let result = ic3.check()[prop];
         let cert = cert_rx.and_then(|rx| rx.try_recv().ok().and_then(|c| c.into_bl().ok()));
         let _ = done_tx.send(WorkerDone { prop, result, cert });
         exit(0);
@@ -340,6 +347,13 @@ impl PolyNexus {
         let presets = WorkerConfigs::from_toml(include_str!("config.toml"), "bl_default");
         let num_props = self.ts.num_prop();
         let mut sched = Scheduler::new(num_props, presets);
+        if !self.cfg.prop.is_empty() {
+            for p in 0..num_props {
+                if !self.cfg.prop.contains(&p) {
+                    sched.resolve(p);
+                }
+            }
+        }
         let mut state_recv = IpcReceiverSet::new().unwrap();
         let mut done_recv = IpcReceiverSet::new().unwrap();
         let mut running = GHashMap::new();
@@ -430,5 +444,9 @@ impl PolyNexus {
 impl Engine for PolyNexus {
     fn check(&mut self) -> MpMcResult {
         self.run()
+    }
+
+    fn support_multi_prop() -> bool {
+        true
     }
 }

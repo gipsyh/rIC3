@@ -183,6 +183,8 @@ pub struct Restore {
     pub(crate) fvmap: VarVMap,
     eqmap: GHashMap<Var, LitVec>,
     init_var: Option<Var>,
+    bwd_prop: Vec<usize>,
+    fwd_prop: GHashMap<usize, usize>,
 }
 
 impl Restore {
@@ -192,6 +194,38 @@ impl Restore {
             fvmap: VarVMap::new_self_map(ts.max_var()),
             eqmap: GHashMap::default(),
             init_var: None,
+            bwd_prop: (0..ts.num_prop()).collect(),
+            fwd_prop: (0..ts.num_prop()).map(|i| (i, i)).collect(),
+        }
+    }
+
+    #[inline]
+    pub fn bwd_prop(&self, prop: usize) -> usize {
+        self.bwd_prop[prop]
+    }
+
+    #[inline]
+    pub fn fwd_prop(&self, prop: usize) -> usize {
+        self.fwd_prop[&prop]
+    }
+
+    #[inline]
+    pub fn try_fwd_prop(&self, prop: usize) -> Option<usize> {
+        self.fwd_prop.get(&prop).copied()
+    }
+
+    #[inline]
+    pub fn filter_props(&mut self, props: &[usize]) {
+        if props.is_empty() {
+            return;
+        }
+        self.bwd_prop = props.iter().map(|&p| self.bwd_prop[p]).collect();
+        self.fwd_prop.clear();
+        for (new_p, &orig_p) in self.bwd_prop.iter().enumerate() {
+            assert!(
+                self.fwd_prop.insert(orig_p, new_p).is_none(),
+                "duplicate property ID {orig_p}"
+            );
         }
     }
 
@@ -317,11 +351,12 @@ impl Restore {
         for s in cex.state.iter_mut() {
             *s = self.restore_eq_state(s);
         }
+        cex.prop = self.bwd_prop(cex.prop);
         cex
     }
 
     pub fn restore_proof(&self, mut proof: BlProof, ts: &Transys) -> BlProof {
-        let prop = proof.prop;
+        let prop = self.bwd_prop(proof.prop);
         let mut res = ts.clone();
         proof.constraint.clear();
         res.merge(&proof, |v| self.bvmap.get(&v).copied());
@@ -335,6 +370,7 @@ impl Restore {
     pub fn forward_cex(&self, cex: &BlCex) -> BlCex {
         assert!(self.eqmap.is_empty());
         let mut res = cex.clone();
+        res.prop = self.fwd_prop(res.prop);
         for k in 0..res.len() {
             res.input[k] = res.input[k]
                 .iter()
