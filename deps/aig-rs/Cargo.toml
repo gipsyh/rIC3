@@ -12,4 +12,3 @@ keywords = ["aig", "hardware", "model_checking"]
 [dependencies]
 logicrs.workspace = true
 giputils.workspace = true
-serde.workspace = true
