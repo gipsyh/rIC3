@@ -15,6 +15,7 @@ impl Transys {
             .constraint
             .iter()
             .chain(self.bad.iter())
+            .chain(self.output.iter())
             .chain(self.justice.iter())
             .map(|l| l.var())
         {
@@ -78,6 +79,7 @@ impl Transys {
             self.constraint
                 .iter()
                 .chain(self.bad.iter())
+                .chain(self.output.iter())
                 .chain(self.justice.iter())
                 .map(|l| l.var())
                 .chain(self.input.iter().copied())
@@ -106,6 +108,7 @@ impl Transys {
             .map(|(v, &n)| (domain_map[*v], map_lit(n)))
             .collect();
         self.bad = self.bad.map(map_lit);
+        self.output = self.output.map(map_lit);
         self.constraint = self.constraint.map(map_lit);
         self.justice = self.justice.map(map_lit);
         rst.filter_map_var(&|v| domain_map.get(&v).copied());

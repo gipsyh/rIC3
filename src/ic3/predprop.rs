@@ -16,12 +16,10 @@ pub struct PredProp {
 }
 
 impl PredProp {
-    pub fn new(uts: TransysUnroll<Transys>, local_proof: Option<usize>) -> Self {
+    pub fn new(uts: TransysUnroll<Transys>) -> Self {
         let mut bts = uts.compile();
-        if let Some(lp) = local_proof {
-            bts.bad = LitVec::from([bts.bad[lp]]);
-        }
-        bts.constraint.extend(!&uts.ts.bad);
+        bts.constraint
+            .extend(uts.bad.iter().chain(&uts.output).map(|&b| !b));
         let slv = TransysSolver::new(&Grc::new(bts.ctx()));
         let lift = TsLift::new(uts);
         Self { bts, slv, lift }
@@ -45,17 +43,12 @@ impl IC3 {
         if self.predprop.is_none() {
             return true;
         }
-        let bad = self.tsctx.bad.clone();
-        let id = if self.cfg.local_proof {
-            self.cfg.prop[0]
-        } else {
-            0
-        };
+        assert!(self.tsctx.bad.len() == 1);
         let mut slv = TransysSolver::new(&self.tsctx);
         for init in self.tsctx.init.clone() {
             slv.add_clause(&init);
         }
-        if slv.solve(&[self.tsctx.bad[id]]) {
+        if slv.solve(&self.tsctx.bad) {
             let (input, bad) = slv.trivial_pred();
             self.add_obligation(ProofObligation::new(
                 0,
@@ -67,8 +60,11 @@ impl IC3 {
             info!("counter-example found in base checking");
             return false;
         }
-        self.tsctx.constraint.extend(!&bad);
-        self.ts.constraint.extend(!bad);
+        let ts = &mut *self.ts;
+        for &b in ts.bad.iter().chain(&ts.output) {
+            self.tsctx.constraint.push(!b);
+            ts.constraint.push(!b);
+        }
         self.lift = TsLift::new(TransysUnroll::new(&self.ts));
         self.inf_solver = TransysSolver::new(&self.tsctx);
         true

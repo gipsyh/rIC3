@@ -191,14 +191,6 @@ pub struct IC3 {
 }
 
 impl IC3 {
-    fn prop(&self) -> usize {
-        self.rst.bwd_prop(if self.cfg.local_proof {
-            self.cfg.prop[0]
-        } else {
-            0
-        })
-    }
-
     /// Terminated via `ctrl` or past `cfg.time_limit`.
     fn is_interrupted(&self) -> bool {
         self.ctrl.is_terminated()
@@ -213,7 +205,7 @@ impl IC3 {
     fn complete_depth(&mut self, depth: usize) -> Option<McResult> {
         self.completed_depth = Some(depth);
         let result = McResult::Unknown(Some(depth));
-        let prop = self.prop();
+        let prop = self.rst.bwd_prop(0);
         self.set_result(prop, result);
         if depth < self.cfg.end {
             return None;
@@ -224,7 +216,7 @@ impl IC3 {
     }
 
     fn finish_with_result(&mut self, result: McResult) -> MpMcResult {
-        let prop = self.prop();
+        let prop = self.rst.bwd_prop(0);
         self.set_result(prop, result);
         if self.tracer.need_cert() && !result.is_unknown() {
             let cert = match result {
@@ -280,9 +272,7 @@ impl IC3 {
         cfg.validate(ts.num_prop());
         let ots = ts.clone();
         let mut rst = Restore::new(&ts);
-        if !cfg.local_proof {
-            ts.filter_props(&cfg.prop, &mut rst);
-        }
+        ts.filter_props(&cfg.prop, cfg.local_proof, &mut rst);
         let rng = StdRng::seed_from_u64(cfg.rseed);
         let statistic = Statistic::default();
         let (mut ts, mut rst) = ts.preproc(&cfg.preproc, rst);
@@ -297,7 +287,7 @@ impl IC3 {
         let predprop = if cfg.pred_prop {
             let mut uts = TransysUnroll::new(ts.deref());
             uts.unroll();
-            Some(PredProp::new(uts, cfg.local_proof.then(|| cfg.prop[0])))
+            Some(PredProp::new(uts))
         } else {
             None
         };
@@ -352,7 +342,7 @@ impl IC3 {
 
 impl Engine for IC3 {
     fn check(&mut self) -> MpMcResult {
-        let prop = self.prop();
+        let prop = self.rst.bwd_prop(0);
         if self.predprop.is_some() {
             self.tracer.trace_state(prop, McState::Running(Some(0)));
             if !self.prep_prop_base() {
@@ -469,7 +459,7 @@ impl IC3 {
         proof.bad = LitVec::from(proof.rel.new_or([invariants, bad]));
         BlProof {
             proof,
-            prop: self.prop(),
+            prop: self.rst.bwd_prop(0),
         }
     }
 
@@ -501,6 +491,7 @@ impl IC3 {
         for s in res.state.iter_mut() {
             *s = self.rst.restore_eq_state(s);
         }
+        res.prop = self.rst.bwd_prop(0);
         res.exact_state(&self.ots, true);
         res
     }

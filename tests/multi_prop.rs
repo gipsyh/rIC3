@@ -251,7 +251,7 @@ fn transys_filter_props_maintains_restore_mappings() {
     let mut rst = Restore::new(&ts);
 
     // Empty filter is a no-op
-    ts.filter_props(&[], &mut rst);
+    ts.filter_props(&[], false, &mut rst);
     assert_eq!(ts.bad.as_slice(), &[v0, v1, v2]);
     assert_eq!(
         (0..3).map(|p| rst.bwd_prop(p)).collect::<Vec<_>>(),
@@ -259,7 +259,7 @@ fn transys_filter_props_maintains_restore_mappings() {
     );
 
     // Filter to [2, 0]
-    ts.filter_props(&[2, 0], &mut rst);
+    ts.filter_props(&[2, 0], false, &mut rst);
     assert_eq!(ts.bad.as_slice(), &[v2, v0]);
     assert_eq!(rst.bwd_prop(0), 2);
     assert_eq!(rst.bwd_prop(1), 0);
@@ -268,7 +268,7 @@ fn transys_filter_props_maintains_restore_mappings() {
     assert_eq!(rst.try_fwd_prop(1), None);
 
     // Chained filter [1] -> original prop 0
-    ts.filter_props(&[1], &mut rst);
+    ts.filter_props(&[1], false, &mut rst);
     assert_eq!(ts.bad.as_slice(), &[v0]);
     assert_eq!(rst.bwd_prop(0), 0);
     assert_eq!(rst.fwd_prop(0), 0);
@@ -277,7 +277,7 @@ fn transys_filter_props_maintains_restore_mappings() {
     // Check restore_cex / forward_cex / restore_proof prop mapping on [2, 1]
     let mut ts = ots.clone();
     let mut rst = Restore::new(&ts);
-    ts.filter_props(&[2, 1], &mut rst);
+    ts.filter_props(&[2, 1], false, &mut rst);
     let mut cex = BlCex::new();
     cex.prop = 1;
     let restored_cex = rst.restore_cex(&cex);

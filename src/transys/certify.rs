@@ -123,17 +123,12 @@ impl BlCex {
                 solver.add_clause(&[l]);
             }
         }
-        assert!(solver.solve(&[]));
-        *self = uts.cex(&solver);
-        self.prop = ts
-            .bad
-            .iter()
-            .position(|&b| {
-                solver
-                    .sat_value(uts.lit_next(b, uts.num_unroll))
-                    .is_some_and(|v| v)
-            })
-            .unwrap();
+        let bad = uts.lit_next(ts.bad[self.prop], uts.num_unroll);
+        assert!(solver.solve(&[bad]));
+        *self = Self {
+            prop: self.prop,
+            ..uts.cex(&solver)
+        };
     }
 
     pub fn lift(&mut self, ts: &Transys, additional_target: Option<impl Fn(usize) -> LitVec>) {

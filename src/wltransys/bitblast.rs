@@ -137,6 +137,7 @@ impl WlTransys {
                 input,
                 latch,
                 bad,
+                output: LitVec::new(),
                 constraint,
                 rel: dc,
                 next,

@@ -138,6 +138,7 @@ pub struct Transys {
     pub init: GHashMap<Var, Lit>,
     /// multiple bads, not single cube
     pub bad: LitVec,
+    pub output: LitVec,
     pub constraint: LitVec,
     pub justice: LitVec,
     pub rel: DagCnf,
@@ -242,12 +243,23 @@ impl Transys {
         iv
     }
 
-    pub fn filter_props(&mut self, props: &[usize], rst: &mut Restore) {
+    pub fn filter_props(&mut self, props: &[usize], keep_as_output: bool, rst: &mut Restore) {
         if props.is_empty() {
             return;
         }
         let bad = take(&mut self.bad);
         self.bad = props.iter().map(|&p| bad[p]).collect();
+        if keep_as_output {
+            let mut selected = vec![false; bad.len()];
+            for &p in props {
+                selected[p] = true;
+            }
+            for (p, b) in bad.into_iter().enumerate() {
+                if !selected[p] {
+                    self.output.push(b);
+                }
+            }
+        }
         rst.filter_props(props);
     }
 
@@ -262,7 +274,7 @@ impl Transys {
     /// Estimate the heap memory (in bytes) held by this transition system,
     /// based on the allocated capacities of the underlying containers. The
     /// dominant component is `rel` (the `DagCnf` relation); the rest covers the
-    /// input/latch vectors, the next/init maps, and the bad/constraint lits.
+    /// input/latch vectors, the next/init maps, and the literal vectors.
     /// The stack footprint of the struct itself is not included.
     pub fn mem_usage(&self) -> usize {
         let mut bytes = 0usize;
@@ -275,6 +287,7 @@ impl Transys {
         bytes +=
             self.init.capacity() * (std::mem::size_of::<Var>() + std::mem::size_of::<Lit>() + 1);
         bytes += self.bad.capacity() * std::mem::size_of::<Lit>();
+        bytes += self.output.capacity() * std::mem::size_of::<Lit>();
         bytes += self.constraint.capacity() * std::mem::size_of::<Lit>();
         bytes += self.rel.mem_usage();
         bytes
@@ -294,6 +307,7 @@ impl Display for Transys {
         writeln!(f, "rel:")?;
         self.rel.fmt(f)?;
         writeln!(f, "bad: {:?}", self.bad)?;
+        writeln!(f, "output: {:?}", self.output)?;
         writeln!(f, "constraint: {:?}", self.constraint)
     }
 }

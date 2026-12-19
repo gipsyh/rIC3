@@ -102,9 +102,7 @@ impl Kind {
         cfg.validate(ts.num_prop());
         let ots = ts.clone();
         let mut rst = Restore::new(&ts);
-        if !cfg.local_proof {
-            ts.filter_props(&cfg.prop, &mut rst);
-        }
+        ts.filter_props(&cfg.prop, cfg.local_proof, &mut rst);
         (ts, rst) = ts.preproc(&cfg.preproc, rst);
         ts.remove_gate_init(&mut rst);
         let mut ts = ts.remove_dep();
@@ -148,34 +146,23 @@ impl Kind {
 
     fn load_bad_to(&mut self, k: usize) {
         while self.slv_bad_k < k + 1 {
-            for b in self.uts.lits_next(&self.uts.ts.bad, self.slv_bad_k) {
+            let ts = &self.uts.ts;
+            let bads = ts.bad.iter().chain(&ts.output);
+            for b in self.uts.lits_next(bads, self.slv_bad_k) {
                 self.solver.add_clause(&[!b]);
             }
             self.slv_bad_k += 1;
         }
     }
 
-    pub fn prop(&self) -> usize {
-        self.rst.bwd_prop(if self.cfg.local_proof {
-            self.cfg.prop[0]
-        } else {
-            0
-        })
-    }
-
     pub fn get_bad(&self, k: usize) -> Lit {
-        let bad = if self.cfg.local_proof {
-            self.uts.ts.bad[self.cfg.prop[0]]
-        } else {
-            self.uts.ts.bad[0]
-        };
-        self.uts.lit_next(bad, k)
+        self.uts.lit_next(self.uts.ts.bad[0], k)
     }
 }
 
 impl Engine for Kind {
     fn check(&mut self) -> MpMcResult {
-        let prop = self.prop();
+        let prop = self.rst.bwd_prop(0);
         for k in self.cfg.start..=self.cfg.end {
             if self.ctrl.is_terminated() {
                 return self.finish_checking();
@@ -349,7 +336,7 @@ impl Kind {
         assert_eq!(proof.input.len() + proof.latch.len(), sum + k);
         BlProof {
             proof,
-            prop: self.prop(),
+            prop: self.rst.bwd_prop(0),
         }
     }
 

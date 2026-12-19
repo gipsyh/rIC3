@@ -95,7 +95,7 @@ impl BMC {
         let num_prop = ts.num_prop();
         let mut rng = StdRng::seed_from_u64(cfg.rseed);
         let mut rst = Restore::new(&ts);
-        ts.filter_props(&cfg.prop, &mut rst);
+        ts.filter_props(&cfg.prop, false, &mut rst);
         let (ts, rst) = ts.preproc(&cfg.preproc, rst);
         let mut ts = ts.remove_dep();
         ts.assert_constraint();

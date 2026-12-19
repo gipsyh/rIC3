@@ -10,6 +10,7 @@ impl Transys {
         frozens.extend(
             self.bad
                 .iter()
+                .chain(self.output.iter())
                 .chain(self.constraint.iter())
                 .chain(self.justice.iter())
                 .map(|l| l.var())
@@ -74,6 +75,12 @@ impl Transys {
                 self.bad.push(lm);
             }
         }
+        for &l in other.output.iter() {
+            let lm = lmap(l);
+            if lm.var() > begin {
+                self.output.push(lm);
+            }
+        }
         for &l in other.constraint.iter() {
             let lm = lmap(l);
             if lm.var() > begin {
@@ -136,6 +143,7 @@ impl Transys {
             self.next.insert(map(k), v.map_var(map));
         }
         self.bad = self.bad.map_var(map);
+        self.output = self.output.map_var(map);
         self.constraint = self.constraint.map_var(map);
         self.justice = self.justice.map_var(map);
         rst.map_var(&map);
@@ -178,6 +186,7 @@ impl Transys {
         }
         let map_fn = map.try_map_fn();
         self.bad = self.bad.map(|l| map_fn(l).unwrap_or(l));
+        self.output = self.output.map(|l| map_fn(l).unwrap_or(l));
         self.constraint = self.constraint.map(|l| map_fn(l).unwrap_or(l));
         self.justice = self.justice.map(|l| map_fn(l).unwrap_or(l));
     }

@@ -11,6 +11,7 @@ pub struct NoDepTransys {
     pub next: GHashMap<Var, Lit>,
     pub init: GHashMap<Var, Lit>,
     pub bad: LitVec,
+    pub output: LitVec,
     pub constraint: LitVec,
     pub rel: Cnf,
 }
@@ -29,7 +30,7 @@ impl NoDepTransys {
             simp_solver.add_clause(&c);
         }
         let mut frozens = vec![Var::CONST];
-        frozens.extend(self.bad.iter().map(|l| l.var()));
+        frozens.extend(self.bad.iter().chain(&self.output).map(|l| l.var()));
         frozens.extend(self.input.iter().chain(self.latch.iter()).copied());
         for &l in self.latch.iter() {
             if let Some(i) = self.init(l) {
@@ -65,6 +66,7 @@ impl NoDepTransys {
             .map(|(v, n)| (domain_map[*v], map_lit(n)))
             .collect();
         self.bad = self.bad.iter().map(map_lit).collect();
+        self.output = self.output.iter().map(map_lit).collect();
         self.constraint = self.constraint.iter().map(map_lit).collect();
         rst.filter_map_var(&|v| domain_map.get(&v).copied());
     }
@@ -133,6 +135,7 @@ impl Transys {
             next: self.next,
             init: self.init,
             bad: self.bad,
+            output: self.output,
             constraint: self.constraint,
             rel: self.rel.into_cnf(),
         }

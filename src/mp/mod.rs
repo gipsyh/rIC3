@@ -52,7 +52,7 @@ impl MultiProp {
         let num_prop = ts.num_prop();
         // let ots = ts.clone();
         let mut rst = Restore::new(&ts);
-        ts.filter_props(&cfg.prop, &mut rst);
+        ts.filter_props(&cfg.prop, false, &mut rst);
         let (mut ts, mut rst) = ts.preproc(&cfg.preproc, rst);
         ts.remove_gate_init(&mut rst);
         let mut ic3_cfg = IC3Config::default();

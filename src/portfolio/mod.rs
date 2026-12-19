@@ -135,7 +135,7 @@ impl Portfolio {
         cfg.validate(ts.num_prop());
         let mut rst = Restore::new(&ts);
         let ots = ts.clone();
-        ts.filter_props(&cfg.prop, &mut rst);
+        ts.filter_props(&cfg.prop, false, &mut rst);
         let (ts, rst) = ts.preproc(&cfg.preproc, rst);
         let mut engines = Vec::new();
         let mut new_engine = |name, args: &str| {

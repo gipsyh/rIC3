@@ -15,7 +15,6 @@ pub struct CIllKind {
     #[deref]
     #[deref_mut]
     pub base: EngineBase,
-    prop: usize,
     uts: TransysUnroll<Transys>,
     _ts: Box<Transys>,
     solver: Box<dyn Satif>,
@@ -28,9 +27,15 @@ pub struct CIllKind {
 }
 
 impl CIllKind {
-    pub fn new(prop: usize, ts: Transys, local_cst: LitVvec, wit_assume: Option<BlCex>) -> Self {
+    pub fn new(
+        prop: usize,
+        mut ts: Transys,
+        local_cst: LitVvec,
+        wit_assume: Option<BlCex>,
+    ) -> Self {
         let ots = ts.clone();
-        let rst = Restore::new(&ts);
+        let mut rst = Restore::new(&ts);
+        ts.filter_props(&[prop], true, &mut rst);
         let ts = Box::new(ts);
         assert!(!ts.has_gate_init());
         let mut uts = TransysUnroll::new(ts.deref());
@@ -38,7 +43,6 @@ impl CIllKind {
         let solver: Box<dyn Satif> = Box::new(kissat::Kissat::new());
         Self {
             base: EngineBase::new(1, Default::default()),
-            prop,
             uts,
             _ts: ts,
             solver,
@@ -60,8 +64,10 @@ impl CIllKind {
     }
 
     fn load_bad_to(&mut self, k: usize) {
+        let ts = &self.uts.ts;
         while self.slv_bad_k < k + 1 {
-            for b in self.uts.lits_next(&self.uts.ts.bad, self.slv_bad_k) {
+            let bads = ts.bad.iter().chain(&ts.output);
+            for b in self.uts.lits_next(bads, self.slv_bad_k) {
                 self.solver.add_clause(&[!b]);
             }
             for c in self.local_cst.iter() {
@@ -97,7 +103,7 @@ impl Engine for CIllKind {
         self.load_trans_to(k);
         self.load_cex_assume();
         self.load_bad_to(k - 1);
-        let bad = self.uts.lit_next(self.uts.ts.bad[self.prop], k);
+        let bad = self.uts.lit_next(self.uts.ts.bad[0], k);
         self.solver.add_clause(&[bad]);
         let res = self.solver.solve(&[]);
         if !res {
@@ -233,7 +239,7 @@ impl CIllKind {
         assert!(proof.input.len() + proof.latch.len() == sum + k);
         BlProof {
             proof,
-            prop: self.prop,
+            prop: self.rst.bwd_prop(0),
         }
     }
 
@@ -241,14 +247,13 @@ impl CIllKind {
         let mut cex = self.uts.cex(self.solver.as_ref());
         let f = |k: usize| {
             if k < self.uts.num_unroll {
-                !&self.uts.ts.bad
+                let ts = &self.uts.ts;
+                ts.bad.iter().chain(&ts.output).map(|&b| !b).collect()
             } else {
                 LitVec::new()
             }
         };
-        cex.prop = self.prop;
         cex.lift(&self.uts, Some(f));
-        cex = self.rst.restore_cex(&cex);
-        cex
+        self.rst.restore_cex(&cex)
     }
 }
