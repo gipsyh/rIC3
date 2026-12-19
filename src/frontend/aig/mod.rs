@@ -177,16 +177,12 @@ impl AigFrontend {
             aig.fairness.clear();
         }
         aig.comb_simplify();
-        let (aig, coi_map) = aig.coi_simplify();
         let (ts, map) = Transys::from_aig_compact(&aig);
         let ts_symbols = VarSymbols::new();
         let mut original_vars = vec![Var::CONST; ts.rel.num_var()];
-        for (original, &refined) in coi_map.iter().enumerate() {
-            if !refined.is_none() {
-                let new = map[*refined];
-                if !new.is_constant() {
-                    original_vars[usize::from(new)] = Var::new(original);
-                }
+        for (original, &new) in map.iter().enumerate() {
+            if !new.is_constant() {
+                original_vars[usize::from(new)] = Var::new(original);
             }
         }
         Self {

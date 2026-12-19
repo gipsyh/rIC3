@@ -73,7 +73,7 @@ impl CertTracerIf for CertTracer {
             fs::write(cert_path, &cert).unwrap();
         }
         if self.chk.cex && is_sat {
-            println!("{cert}");
+            print!("{cert}");
         }
         if self.chk.certify {
             let tmp_cert;
