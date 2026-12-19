@@ -39,7 +39,7 @@ shift 3
 # ric3 writes both kinds of witness via --cert. Route it after solving.
 witness=$(mktemp "${TMPDIR:-/tmp}/ric3-witness.XXXXXXXX")
 trap 'rm -f -- "$witness"' EXIT
-result=$(RUST_LOG=warn "$RIC3_BIN" check "$model" --ui false --cert "$witness" "${RIC3_ARGS[@]}" "$@" |
+result=$(RUST_LOG=error "$RIC3_BIN" check "$model" --ui false --cert "$witness" "${RIC3_ARGS[@]}" "$@" |
     awk -F'[ (]' '/^P0: (UNSAT|SAT\([0-9]+\)|UNKNOWN(\([0-9]+\))?)$/ { print $2; next } { print > "/dev/stderr" }')
 if [[ ! -s "$witness" ]]; then
     echo "ric3 produced no witness for $model ($result)" >&2
