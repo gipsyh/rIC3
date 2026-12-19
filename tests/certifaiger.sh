@@ -40,14 +40,14 @@ shift 3
 witness=$(mktemp "${TMPDIR:-/tmp}/ric3-witness.XXXXXXXX")
 trap 'rm -f -- "$witness"' EXIT
 result=$(RUST_LOG=warn "$RIC3_BIN" check "$model" --ui false --cert "$witness" "${RIC3_ARGS[@]}" "$@" |
-    awk '/^(UNSAT|SAT|UNKNOWN)\(p[0-9]+\)$/ { print; next } { print > "/dev/stderr" }')
+    awk -F'[ (]' '/^P0: (UNSAT|SAT\([0-9]+\)|UNKNOWN(\([0-9]+\))?)$/ { print $2; next } { print > "/dev/stderr" }')
 if [[ ! -s "$witness" ]]; then
     echo "ric3 produced no witness for $model ($result)" >&2
     exit 1
 fi
 
 case "$result" in
-    'SAT(p0)')   mv -- "$witness" "$sat"; echo sat ;;
-    'UNSAT(p0)') mv -- "$witness" "$unsat"; echo unsat ;;
+    SAT)   mv -- "$witness" "$sat"; echo sat ;;
+    UNSAT) mv -- "$witness" "$unsat"; echo unsat ;;
     *) echo "Unexpected ric3 result: $result" >&2; exit 1 ;;
 esac

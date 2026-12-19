@@ -107,10 +107,9 @@ pub fn check(model: &Path, args: &[&str], expected: &str, certify: bool) {
     let results: Vec<_> = stdout
         .lines()
         .filter(|line| {
-            (line.starts_with("SAT(p")
-                || line.starts_with("UNSAT(p")
-                || line.starts_with("UNKNOWN(p"))
-                && line.ends_with(')')
+            line.strip_prefix('P')
+                .and_then(|line| line.split_once(": "))
+                .is_some_and(|(prop, _)| prop.parse::<usize>().is_ok())
         })
         .collect();
     assert_eq!(results, [expected], "{context}");

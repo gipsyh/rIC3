@@ -41,7 +41,7 @@ fn dynamic_and_mab_imply_no_drop_po() {
     for args in [["ic3", "--dynamic"], ["ic3", "--mab"]] {
         let (ok, stdout, stderr) = run_cli(&args);
         assert!(
-            ok && stdout.contains("SAT(p0)"),
+            ok && stdout.contains("P0: SAT(9)"),
             "{args:?}\n{stdout}\n{stderr}"
         );
     }

@@ -38,6 +38,7 @@ use giputils::TerminateCtrl;
 use serde::{Deserialize, Serialize};
 use std::{
     cmp::Ordering,
+    fmt,
     ops::{BitOr, Deref, DerefMut},
     sync::Arc,
 };
@@ -50,6 +51,17 @@ pub enum McResult {
     SAT(usize),
     /// Proved in Some(exact depth)
     Unknown(Option<usize>),
+}
+
+impl fmt::Display for McResult {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UNSAT => f.write_str("UNSAT"),
+            Self::SAT(depth) => write!(f, "SAT({depth})"),
+            Self::Unknown(None) => f.write_str("UNKNOWN"),
+            Self::Unknown(Some(depth)) => write!(f, "UNKNOWN({depth})"),
+        }
+    }
 }
 
 impl Default for McResult {

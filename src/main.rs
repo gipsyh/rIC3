@@ -1,7 +1,6 @@
 mod cli;
 
 use crate::cli::cli_main;
-use env_logger::Target;
 use log::{Level, error};
 use std::{env, io::Write, panic};
 
@@ -36,7 +35,6 @@ fn logger_init(level: Option<Level>) {
             )
         })
         .format_target(false)
-        .target(Target::Stdout)
         .init();
 
     let default_hook = panic::take_hook();

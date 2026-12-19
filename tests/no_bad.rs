@@ -65,8 +65,8 @@ fn check_no_bad(engine: &str) {
                 }
                 let stdout = run_cli(model, &args);
                 let expected = match engine {
-                    "bmc" => "UNKNOWN(p0)\n",
-                    _ => "UNSAT(p0)\n",
+                    "bmc" => "P0: UNKNOWN(2)\n",
+                    _ => "P0: UNSAT\n",
                 };
                 assert_eq!(stdout, expected, "args={args:?}");
             }
@@ -122,13 +122,13 @@ fn no_bad_writes_a_proof() {
             NO_BAD_WITH_CONSTRAINT,
             &["--cert", cert.to_str().unwrap(), engine, "--end", "2"],
         );
-        assert_eq!(stdout, "UNSAT(p0)\n");
+        assert_eq!(stdout, "P0: UNSAT\n");
         let proof = Btor::from_file(&cert);
         assert_eq!(proof.bad.len(), 1);
         let stdout = run_cli(
             &std::fs::read_to_string(&cert).unwrap(),
             &["ic3", "--end", "5"],
         );
-        assert_eq!(stdout, "UNSAT(p0)\n");
+        assert_eq!(stdout, "P0: UNSAT\n");
     }
 }

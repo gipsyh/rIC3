@@ -98,11 +98,7 @@ impl TracerIf for ResultTracer {}
 impl StateTracerIf for ResultTracer {
     fn trace_state(&mut self, prop: usize, state: McState) {
         if let McState::Finished(res) = state {
-            match res {
-                McResult::UNSAT => println!("UNSAT(p{prop})"),
-                McResult::SAT(_) => println!("SAT(p{prop})"),
-                McResult::Unknown(_) => println!("UNKNOWN(p{prop})"),
-            }
+            println!("P{prop}: {res}");
         }
     }
 }

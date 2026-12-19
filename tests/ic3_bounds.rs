@@ -25,7 +25,7 @@ fn counter_model(bad: u8) -> tempfile::NamedTempFile {
     model
 }
 
-fn run_cli(bad: u8, args: &[&str]) -> String {
+fn run_cli(bad: u8, args: &[&str]) -> (String, String) {
     let model = counter_model(bad);
     let output = Command::new(env!("CARGO_BIN_EXE_ric3"))
         .arg("check")
@@ -36,55 +36,52 @@ fn run_cli(bad: u8, args: &[&str]) -> String {
         .output()
         .unwrap();
     let stdout = String::from_utf8(output.stdout).unwrap();
-    assert!(
-        output.status.success(),
-        "{stdout}\n{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    stdout
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(output.status.success(), "{stdout}\n{stderr}");
+    (stdout, stderr)
 }
 
 #[test]
 fn ic3_reports_reached_bound_without_proof() {
-    let stdout = run_cli(3, &["ic3", "--end", "2"]);
-    assert!(stdout.contains("\nUNKNOWN(p0)\n"), "{stdout}");
+    let (stdout, stderr) = run_cli(3, &["ic3", "--end", "2"]);
+    assert_eq!(stdout, "P0: UNKNOWN(2)\n");
     assert!(
-        stdout.contains("IC3 reached bound 2, stopping search"),
-        "{stdout}"
+        stderr.contains("IC3 reached bound 2, stopping search"),
+        "{stderr}"
     );
-    assert!(!stdout.contains("proved prop"), "{stdout}");
-    let progress: Vec<_> = stdout
+    assert!(!stderr.contains("proved prop"), "{stderr}");
+    let progress: Vec<_> = stderr
         .lines()
         .filter_map(|line| line.split_once("IC3 checking prop 0 at "))
         .map(|(_, rest)| rest)
         .collect();
-    assert_eq!(progress, ["bound 0", "bound 1", "bound 2"], "{stdout}");
+    assert_eq!(progress, ["bound 0", "bound 1", "bound 2"], "{stderr}");
     assert!(
-        stdout.contains("IC3 finished prop 0 with unknown at bound 2"),
-        "{stdout}"
+        stderr.contains("IC3 finished prop 0 with unknown at bound 2"),
+        "{stderr}"
     );
 }
 
 #[test]
 fn ic3_keeps_counterexamples_found_beyond_the_bound() {
     // Obligations may hit a counterexample deeper than --end before the bound completes.
-    let stdout = run_cli(127, &["--cex", "ic3", "--end", "99"]);
+    let (stdout, stderr) = run_cli(127, &["--cex", "ic3", "--end", "99"]);
     assert!(
-        stdout.contains("IC3 found a counterexample for prop 0 at depth 127"),
-        "{stdout}"
+        stderr.contains("IC3 found a counterexample for prop 0 at depth 127"),
+        "{stderr}"
     );
-    assert!(stdout.contains("\nSAT(p0)\n"), "{stdout}");
-    assert!(!stdout.contains("reached bound"), "{stdout}");
+    assert!(stdout.starts_with("P0: SAT(127)\n"), "{stdout}");
+    assert!(!stderr.contains("reached bound"), "{stderr}");
 }
 
 #[test]
 fn ic3_time_limit_zero_completes_no_depth() {
-    let stdout = run_cli(0, &["ic3", "--end", "0", "--time-limit", "0"]);
-    assert!(stdout.contains("\nUNKNOWN(p0)\n"), "{stdout}");
+    let (stdout, stderr) = run_cli(0, &["ic3", "--end", "0", "--time-limit", "0"]);
+    assert_eq!(stdout, "P0: UNKNOWN\n");
     assert!(
-        stdout.contains("IC3 finished prop 0 with unknown")
-            && !stdout.contains("with unknown at bound"),
-        "{stdout}"
+        stderr.contains("IC3 finished prop 0 with unknown")
+            && !stderr.contains("with unknown at bound"),
+        "{stderr}"
     );
 }
 
@@ -93,13 +90,13 @@ fn unknown_does_not_request_a_certificate() {
     for engine_args in [&["ic3", "--end", "2"], &["bmc", "--end", "2"]] {
         let run = |prefix: &[&str]| run_cli(3, &[prefix, engine_args].concat());
         for option in ["--cex", "--certify"] {
-            let stdout = run(&[option]);
-            assert!(stdout.contains("\nUNKNOWN(p0)\n"), "{stdout}");
+            let (stdout, _) = run(&[option]);
+            assert_eq!(stdout, "P0: UNKNOWN(2)\n");
         }
         let dir = tempfile::tempdir().unwrap();
         let cert = dir.path().join("bounded.cert");
-        let stdout = run(&["--cert", cert.to_str().unwrap()]);
-        assert!(stdout.contains("\nUNKNOWN(p0)\n"), "{stdout}");
+        let (stdout, _) = run(&["--cert", cert.to_str().unwrap()]);
+        assert_eq!(stdout, "P0: UNKNOWN(2)\n");
         assert!(!cert.exists(), "UNKNOWN must not create a certificate");
     }
 }

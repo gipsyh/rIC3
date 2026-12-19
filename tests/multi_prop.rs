@@ -156,11 +156,11 @@ fn single_prop_engines_check_selected_prop_on_multi_prop_models() {
     for engine in engines {
         let (ok, stdout, stderr) = run_cli(".btor2", MULTI_BTOR, &[engine, "--prop", "0"]);
         assert!(ok, "engine={engine}\n{stdout}\n{stderr}");
-        assert_eq!(stdout.trim(), "UNSAT(p0)", "engine={engine}");
+        assert_eq!(stdout.trim(), "P0: UNSAT", "engine={engine}");
 
         let (ok, stdout, stderr) = run_cli(".btor2", MULTI_BTOR, &[engine, "--prop", "1"]);
         assert!(ok, "engine={engine}\n{stdout}\n{stderr}");
-        assert_eq!(stdout.trim(), "SAT(p1)", "engine={engine}");
+        assert_eq!(stdout.trim(), "P1: SAT(3)", "engine={engine}");
     }
 
     let mut bmc_engines = vec!["bmc"];
@@ -171,22 +171,22 @@ fn single_prop_engines_check_selected_prop_on_multi_prop_models() {
         let (ok, stdout, stderr) =
             run_cli(".btor2", MULTI_BTOR, &[engine, "--prop", "0", "--end", "5"]);
         assert!(ok, "engine={engine}\n{stdout}\n{stderr}");
-        assert_eq!(stdout.trim(), "UNKNOWN(p0)", "engine={engine}");
+        assert_eq!(stdout.trim(), "P0: UNKNOWN(5)", "engine={engine}");
 
         let (ok, stdout, stderr) =
             run_cli(".btor2", MULTI_BTOR, &[engine, "--prop", "1", "--end", "5"]);
         assert!(ok, "engine={engine}\n{stdout}\n{stderr}");
-        assert_eq!(stdout.trim(), "SAT(p1)", "engine={engine}");
+        assert_eq!(stdout.trim(), "P1: SAT(3)", "engine={engine}");
     }
 
     for engine in ["ic3", "kind"] {
         let (ok, stdout, stderr) = run_cli(".aag", MULTI_AAG, &[engine, "--prop", "0"]);
         assert!(ok, "engine={engine}\n{stdout}\n{stderr}");
-        assert_eq!(stdout.trim(), "UNSAT(p0)", "engine={engine}");
+        assert_eq!(stdout.trim(), "P0: UNSAT", "engine={engine}");
 
         let (ok, stdout, stderr) = run_cli(".aag", MULTI_AAG, &[engine, "--prop", "1"]);
         assert!(ok, "engine={engine}\n{stdout}\n{stderr}");
-        assert_eq!(stdout.trim(), "SAT(p1)", "engine={engine}");
+        assert_eq!(stdout.trim(), "P1: SAT(1)", "engine={engine}");
     }
 }
 
@@ -212,19 +212,19 @@ fn multi_prop_engine_checks_all_or_selected_props() {
     assert!(ok, "{stdout}\n{stderr}");
     let mut lines: Vec<_> = stdout.lines().collect();
     lines.sort();
-    assert_eq!(lines, vec!["SAT(p1)", "UNSAT(p0)", "UNSAT(p2)"]);
+    assert_eq!(lines, vec!["P0: UNSAT", "P1: SAT(3)", "P2: UNSAT"]);
 
     // --prop 0,2 checks only props 0 and 2
     let (ok, stdout, stderr) = run_cli(".btor2", MULTI_BTOR, &["multi-prop", "--prop", "0,2"]);
     assert!(ok, "{stdout}\n{stderr}");
     let mut lines: Vec<_> = stdout.lines().collect();
     lines.sort();
-    assert_eq!(lines, vec!["UNSAT(p0)", "UNSAT(p2)"]);
+    assert_eq!(lines, vec!["P0: UNSAT", "P2: UNSAT"]);
 
     // --prop 1 checks only prop 1
     let (ok, stdout, stderr) = run_cli(".btor2", MULTI_BTOR, &["multi-prop", "--prop", "1"]);
     assert!(ok, "{stdout}\n{stderr}");
-    assert_eq!(stdout.trim(), "SAT(p1)");
+    assert_eq!(stdout.trim(), "P1: SAT(3)");
 }
 
 #[test]

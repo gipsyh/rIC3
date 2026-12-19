@@ -65,14 +65,14 @@ const MUL_REACHABLE: &str = "1 sort bitvec 4
 #[test]
 fn cegar_falls_back_to_the_concrete_model_on_a_spurious_counterexample() {
     let stdout = run_cli(MUL_SHIFT_ADD, &["cegar"]);
-    assert!(stdout.contains("UNSAT(p0)"), "{stdout}");
+    assert!(stdout.contains("P0: UNSAT"), "{stdout}");
 }
 
 #[test]
 fn cegar_reports_a_real_counterexample_after_the_fallback() {
     let stdout = run_cli(MUL_REACHABLE, &["--cex", "cegar"]);
     assert!(
-        stdout.contains("SAT(p0)") && !stdout.contains("UNSAT(p0)"),
+        stdout.contains("P0: SAT(1)") && !stdout.contains("P0: UNSAT"),
         "{stdout}"
     );
     assert!(stdout.contains("#0") && stdout.contains("@1"), "{stdout}");
@@ -95,7 +95,7 @@ fn cegar_writes_a_proof_after_the_fallback() {
         .unwrap();
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(
-        output.status.success() && stdout.contains("UNSAT(p0)"),
+        output.status.success() && stdout.contains("P0: UNSAT"),
         "{stdout}\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
