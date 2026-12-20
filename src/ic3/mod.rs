@@ -455,12 +455,9 @@ impl IC3 {
             .map(|c| proof.rel.new_and(c))
             .collect();
         let invariants = proof.rel.new_or(certifaiger_dnf);
-        let bad = proof.rel.new_or(proof.bad);
-        proof.bad = LitVec::from(proof.rel.new_or([invariants, bad]));
-        BlProof {
-            proof,
-            prop: self.rst.bwd_prop(0),
-        }
+        let prop = self.rst.bwd_prop(0);
+        proof.bad = LitVec::from(proof.rel.new_or([invariants, proof.bad[prop]]));
+        BlProof { proof, prop }
     }
 
     pub fn cex(&mut self) -> BlCex {

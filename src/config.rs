@@ -39,6 +39,10 @@ pub struct EngineConfigBase {
 }
 
 impl EngineConfigBase {
+    pub fn check_multi_props(&self, num_prop: usize) -> bool {
+        self.prop.len() > 1 || (self.prop.is_empty() && num_prop > 1)
+    }
+
     pub fn time_limit_hit(&self, start: Instant) -> bool {
         self.time_limit
             .is_some_and(|t| start.elapsed().as_secs() >= t)
@@ -60,9 +64,8 @@ impl EngineConfigBase {
             assert!(seen.insert(p), "duplicate property ID {p}");
         }
         if !E::support_multi_prop() {
-            let is_multi = self.prop.len() > 1 || (self.prop.is_empty() && num_prop > 1);
             assert!(
-                !is_multi,
+                !self.check_multi_props(num_prop),
                 "current engine does not support solving multiple properties"
             );
         }

@@ -353,12 +353,14 @@ impl Restore {
     pub fn restore_proof(&self, mut proof: BlProof, ts: &Transys) -> BlProof {
         let prop = self.bwd_prop(proof.prop);
         let mut res = ts.clone();
+        res.bad = LitVec::from(ts.bad[prop]);
         proof.constraint.clear();
         res.merge(&proof, |v| self.bvmap.get(&v).copied());
         let eqi = self.eq_invariant();
         for cube in eqi {
             res.bad.push(res.rel.new_and(cube));
         }
+        res.compress_bads();
         BlProof { proof: res, prop }
     }
 
