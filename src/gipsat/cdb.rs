@@ -352,10 +352,17 @@ impl DagCnfSolver {
         while let Some(t) = self.cdb.temporary.pop() {
             self.detach_clause(t);
         }
-        if !self.value.v(self.constrain_act.lit()).is_none() {
-            self.trail.retain(|l| l.var() != self.constrain_act);
-            self.value.set_none(self.constrain_act);
+        let act = self.constrain_act;
+        if self.value.v(act.lit()).is_none() {
+            return;
         }
+        if let Some(i) = self.trail.iter().position(|l| l.var() == act) {
+            self.trail.remove(i);
+            if i < self.propagated as usize {
+                self.propagated -= 1;
+            }
+        }
+        self.value.set_none(act);
     }
 
     #[inline]
