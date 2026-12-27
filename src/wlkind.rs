@@ -86,6 +86,7 @@ impl WlKind {
 
 impl Engine for WlKind {
     fn check(&mut self) -> MpMcResult {
+        self.start_check();
         let prop = self.cfg.prop.first().copied().unwrap_or(0);
         let step = self.cfg.step as usize;
         assert!(step == 1, "k-induction step should be 1, got {step}");
@@ -95,8 +96,8 @@ impl Engine for WlKind {
             self.cfg.start
         );
         for k in 0..=self.cfg.end {
-            if self.ctrl.is_terminated() {
-                return self.finish_checking();
+            if self.should_stop() {
+                return self.finish_check();
             }
             self.tracer.trace_state(prop, McState::Running(Some(k)));
             self.uts.unroll_to(k);
@@ -111,7 +112,7 @@ impl Engine for WlKind {
                         self.tracer
                             .trace_cert(&McCertificate::Wl(McWlCertificate::UNSAT(proof)));
                     }
-                    return self.finish_checking();
+                    return self.finish_check();
                 }
             }
 
@@ -129,12 +130,12 @@ impl Engine for WlKind {
                     self.tracer
                         .trace_cert(&McCertificate::Wl(McWlCertificate::SAT(cex)));
                 }
-                return self.finish_checking();
+                return self.finish_check();
             }
             self.set_result(prop, McResult::Unknown(Some(k)));
         }
         info!("kind reached bound {}, stopping search", self.cfg.end);
-        self.finish_checking()
+        self.finish_check()
     }
 }
 

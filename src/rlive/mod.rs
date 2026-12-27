@@ -178,6 +178,7 @@ impl Rlive {
 
 impl Engine for Rlive {
     fn check(&mut self) -> MpMcResult {
+        self.start_check();
         self.tracer.trace_state(0, McState::Running(None));
         loop {
             let mut ts = self.ts.clone();
@@ -190,7 +191,7 @@ impl Engine for Rlive {
             if let McResult::UNSAT = res {
                 assert!(!self.tracer.need_cert(), "rlive unsupport proof");
                 self.set_result(0, McResult::UNSAT);
-                return self.finish_checking();
+                return self.finish_check();
             }
             let cex = ic3.cex();
             assert!(self.level() == 0);
@@ -202,7 +203,7 @@ impl Engine for Rlive {
                     self.tracer
                         .trace_cert(&McCertificate::Bl(McBlCertificate::SAT(cex)));
                 }
-                return self.finish_checking();
+                return self.finish_check();
             }
         }
     }

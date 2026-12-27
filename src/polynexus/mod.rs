@@ -27,11 +27,7 @@ use nix::{
     unistd::Pid,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    process::exit,
-    thread,
-    time::{Duration, Instant},
-};
+use std::{process::exit, thread, time::Duration};
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize, Default, Deref, DerefMut)]
 pub struct PolyNexusConfig {
@@ -361,7 +357,6 @@ impl PolyNexus {
         let mut done_ids = GHashMap::new();
         // Track per-prop unknown bound seen so far — only emit increasing values.
         let mut unknown_bound: Vec<Option<usize>> = vec![None; num_props];
-        let start = Instant::now();
         let need_cert = self.tracer.need_cert();
         self.fill_workers(
             num_workers,
@@ -375,7 +370,7 @@ impl PolyNexus {
         );
 
         loop {
-            if self.ctrl.is_terminated() || self.cfg.time_limit_hit(start) {
+            if self.should_stop() {
                 Self::terminate_running(&mut running);
                 break;
             }
@@ -412,7 +407,7 @@ impl PolyNexus {
         if !running.is_empty() {
             Self::terminate_running(&mut running);
         }
-        self.finish_checking()
+        self.finish_check()
     }
 
     /// Merge `result` into `self.result[prop]`; only call tracer when the
@@ -443,6 +438,7 @@ impl PolyNexus {
 
 impl Engine for PolyNexus {
     fn check(&mut self) -> MpMcResult {
+        self.start_check();
         self.run()
     }
 

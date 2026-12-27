@@ -79,7 +79,7 @@ impl IC3 {
         let mut noc = 0;
         loop {
             // Checked before popping so an empty queue still observes an interrupt.
-            if self.is_interrupted() {
+            if self.should_stop() {
                 return BlockResult::OverallTimeLimitExceeded;
             }
             let Some(mut po) = self.obligations.pop(self.level()) else {

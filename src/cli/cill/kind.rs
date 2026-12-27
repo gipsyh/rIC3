@@ -97,6 +97,7 @@ impl CIllKind {
 
 impl Engine for CIllKind {
     fn check(&mut self) -> MpMcResult {
+        self.start_check();
         let k = 3;
         self.tracer.trace_state(0, McState::Running(Some(k)));
         self.uts.unroll_to(k);
@@ -113,10 +114,10 @@ impl Engine for CIllKind {
                 self.tracer
                     .trace_cert(&McCertificate::Bl(McBlCertificate::UNSAT(proof)));
             }
-            return self.finish_checking();
+            return self.finish_check();
         }
         self.set_result(0, McResult::Unknown(Some(k)));
-        self.finish_checking()
+        self.finish_check()
     }
 }
 

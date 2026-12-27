@@ -41,6 +41,7 @@ use std::{
     fmt,
     ops::{BitOr, Deref, DerefMut},
     sync::Arc,
+    time::Instant,
 };
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, EnumAsInner)]
@@ -154,6 +155,7 @@ pub struct EngineBase {
     pub tracer: Tracer,
     pub ctrl: Arc<dyn TerminateCtrl>,
     cfg: EngineConfigBase,
+    start_time: Instant,
 }
 
 impl EngineBase {
@@ -163,7 +165,16 @@ impl EngineBase {
             ctrl: Arc::new(EngineCtrl::new()),
             result: MpMcResult::new(num_prop),
             cfg,
+            start_time: Instant::now(),
         }
+    }
+
+    pub fn start_check(&mut self) {
+        self.start_time = Instant::now();
+    }
+
+    pub fn should_stop(&self) -> bool {
+        self.ctrl.is_terminated() || self.cfg.time_limit_hit(self.start_time)
     }
 
     pub fn set_result(&mut self, prop: usize, res: McResult) {
@@ -175,7 +186,7 @@ impl EngineBase {
         }
     }
 
-    pub fn finish_checking(&mut self) -> MpMcResult {
+    pub fn finish_check(&mut self) -> MpMcResult {
         if self.cfg.prop.is_empty() {
             for (prop, &res) in self.result.iter().enumerate() {
                 if res.is_unknown() {

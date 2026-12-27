@@ -1,5 +1,5 @@
 use crate::ic3::IC3;
-use giputils::statistic::{Average, CountedDuration, RunningTime, SuccessRate};
+use giputils::statistic::{Average, CountedDuration, SuccessRate};
 use logicrs::Var;
 use std::{cmp::Ordering, fmt::Debug, time::Duration};
 
@@ -22,7 +22,7 @@ pub struct Propagate {
 #[allow(unused)]
 #[derive(Debug, Default)]
 pub struct Statistic {
-    pub time: RunningTime,
+    pub time: Duration,
 
     pub num_mic: usize,
     pub avg_mic_cube_len: Average,

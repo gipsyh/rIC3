@@ -191,15 +191,6 @@ pub struct IC3 {
 }
 
 impl IC3 {
-    /// Terminated via `ctrl` or past `cfg.time_limit`.
-    fn is_interrupted(&self) -> bool {
-        self.ctrl.is_terminated()
-            || self
-                .cfg
-                .time_limit
-                .is_some_and(|limit| self.statistic.time.time().as_secs() >= limit)
-    }
-
     /// Records that no counterexample exists up to `depth`. Returns the final
     /// result if `depth` is the bound.
     fn complete_depth(&mut self, depth: usize) -> Option<McResult> {
@@ -227,7 +218,7 @@ impl IC3 {
             self.tracer.trace_cert(&McCertificate::Bl(cert));
         }
         self.finish_progress(result);
-        self.finish_checking()
+        self.finish_check()
     }
 
     #[inline]
@@ -342,6 +333,7 @@ impl IC3 {
 
 impl Engine for IC3 {
     fn check(&mut self) -> MpMcResult {
+        self.start_check();
         let prop = self.rst.bwd_prop(0);
         if self.predprop.is_some() {
             self.tracer.trace_state(prop, McState::Running(Some(0)));
@@ -349,7 +341,7 @@ impl Engine for IC3 {
                 return self.finish_with_result(McResult::SAT(0));
             }
             if self.complete_depth(0).is_some() {
-                return self.finish_checking();
+                return self.finish_check();
             }
         }
         self.extend();
@@ -393,7 +385,7 @@ impl Engine for IC3 {
             self.filog.log(Level::Info, self.frame.statistic(true));
             let depth = self.level() + usize::from(self.predprop.is_some());
             if self.complete_depth(depth).is_some() {
-                return self.finish_checking();
+                return self.finish_check();
             }
             self.extend();
             self.render_progress();
@@ -413,6 +405,7 @@ impl Engine for IC3 {
     }
 
     fn statistic(&mut self) {
+        self.statistic.time = self.start_time.elapsed();
         self.statistic.num_auxiliary_var = self.auxiliary_var.len();
         if self.cfg.mab {
             info!("{}", self.mab.statistic());

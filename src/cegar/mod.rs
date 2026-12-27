@@ -10,11 +10,9 @@ use crate::{
 };
 use clap::Args;
 use derive_more::{Deref, DerefMut};
-use giputils::TerminateCtrl;
 use log::info;
 use logicrs::VarSymbols;
 use serde::{Deserialize, Serialize};
-use std::{sync::Arc, time::Instant};
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize, Deref, DerefMut)]
 pub struct CegarConfig {
@@ -36,7 +34,6 @@ pub struct Cegar {
     cfg: CegarConfig,
     abstractor: Option<Box<dyn CegarAbstractor>>,
     model: ActiveModel,
-    start: Instant,
 }
 
 struct ActiveModel {
@@ -55,44 +52,36 @@ impl Cegar {
         let mut abstractor: Box<dyn CegarAbstractor> = Box::new(Uf::new(wts));
         let abstract_wts = abstractor.abstract_wts();
         let base = EngineBase::new(num_prop, cfg.base.clone());
-        let start = Instant::now();
-        let model = Self::build_model(&cfg, abstract_wts, &base.ctrl, start);
+        let model = Self::build_model(&base, abstract_wts);
         Self {
             base,
             cfg,
             abstractor: Some(abstractor),
             model,
-            start,
         }
     }
 
-    /// Builds the IC3 instance for `wts`. Every instance shares the engine's termination
-    /// control and gets the time budget that is left since the engine was created.
-    fn build_model(
-        cfg: &CegarConfig,
-        wts: WlTransys,
-        ctrl: &Arc<dyn TerminateCtrl>,
-        start: Instant,
-    ) -> ActiveModel {
+    fn build_model(base: &EngineBase, wts: WlTransys) -> ActiveModel {
         let (ts, bb_map) = wts.bitblast_to_ts();
         let mut ic3_cfg = IC3Config::default();
-        ic3_cfg.base = cfg.base.clone();
+        ic3_cfg.base = base.cfg.clone();
         ic3_cfg.base.prop.clear();
-        ic3_cfg.base.time_limit = cfg
-            .base
-            .time_limit
-            .map(|limit| limit.saturating_sub(start.elapsed().as_secs()));
         let mut ic3 = IC3::new(ic3_cfg, ts, VarSymbols::new());
-        ic3.set_ctrl(ctrl.clone());
+        ic3.set_ctrl(base.ctrl.clone());
         ActiveModel { ic3, wts, bb_map }
     }
 }
 
 impl Engine for Cegar {
     fn check(&mut self) -> MpMcResult {
+        self.start_check();
         let prop = self.cfg.prop.first().copied().unwrap_or(0);
         self.tracer.trace_state(prop, McState::Running(None));
         loop {
+            if self.should_stop() {
+                return self.finish_check();
+            }
+            self.model.ic3.base.cfg.time_limit = self.cfg.remaining_time(self.start_time);
             let res = self.model.ic3.check()[0];
             if !res.is_sat() || self.abstractor.is_none() {
                 self.set_result(prop, res);
@@ -104,7 +93,7 @@ impl Engine for Cegar {
                     };
                     self.tracer.trace_cert(&McCertificate::Wl(cert));
                 }
-                return self.finish_checking();
+                return self.finish_check();
             }
             let bl_cex = self.model.ic3.cex();
             let cex = self.model.bb_map.restore_cex(&bl_cex);
@@ -122,7 +111,7 @@ impl Engine for Cegar {
                     abstractor.concrete_wts()
                 }
             };
-            self.model = Self::build_model(&self.cfg, wts, &self.ctrl, self.start);
+            self.model = Self::build_model(&self.base, wts);
         }
     }
 

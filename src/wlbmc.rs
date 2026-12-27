@@ -65,10 +65,11 @@ impl WlBMC {
 
 impl Engine for WlBMC {
     fn check(&mut self) -> MpMcResult {
+        self.start_check();
         let prop = self.cfg.prop.first().copied().unwrap_or(0);
         for k in (self.cfg.start..=self.cfg.end).step_by(self.cfg.step as usize) {
-            if self.ctrl.is_terminated() {
-                return self.finish_checking();
+            if self.should_stop() {
+                return self.finish_check();
             }
             self.tracer.trace_state(prop, McState::Running(Some(k)));
             self.uts.unroll_to(k);
@@ -81,12 +82,12 @@ impl Engine for WlBMC {
                     self.tracer
                         .trace_cert(&McCertificate::Wl(McWlCertificate::SAT(cex)));
                 }
-                return self.finish_checking();
+                return self.finish_check();
             }
             self.set_result(prop, McResult::Unknown(Some(k)));
         }
         info!("bmc reached bound {}, stopping search", self.cfg.end);
-        self.finish_checking()
+        self.finish_check()
     }
 }
 

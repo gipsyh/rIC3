@@ -31,7 +31,7 @@ use nix::unistd::Pid;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use serde::{Deserialize, Serialize};
 use std::iter;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use std::{process::exit, sync::mpsc, thread::spawn};
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize, Deref, DerefMut)]
@@ -339,6 +339,7 @@ impl Portfolio {
 
 impl Engine for Portfolio {
     fn check(&mut self) -> MpMcResult {
+        self.start_check();
         let mut lemma_mgr = self.cfg.share_lemma.then(LemmaMgr::new);
         let need_cert = self.tracer.need_cert();
         if need_cert {
@@ -414,11 +415,10 @@ impl Engine for Portfolio {
         let lemma_mgr_join = lemma_mgr.map(|lemma_mgr| spawn(move || lemma_mgr.run()));
         let interrupt = install_interrupt_handler(self.ctrl.clone());
 
-        let start = Instant::now();
         let prop = self.rst.bwd_prop(0);
         self.tracer.trace_state(prop, McState::Running(None));
         loop {
-            if self.ctrl.is_terminated() || self.cfg.time_limit_hit(start) {
+            if self.should_stop() {
                 self.terminate_running();
                 let _ = lemma_mgr_join.map(|j| j.join());
                 if let Some(ui) = self.ui.as_ref() {
@@ -427,7 +427,7 @@ impl Engine for Portfolio {
                 if interrupt.is_interrupted() {
                     exit(130);
                 }
-                return self.finish_checking();
+                return self.finish_check();
             }
 
             if self.running.is_empty() {
@@ -436,7 +436,7 @@ impl Engine for Portfolio {
                 if let Some(ui) = self.ui.as_ref() {
                     ui.finish(res);
                 }
-                return self.finish_checking();
+                return self.finish_check();
             }
 
             self.poll_state_traces();
@@ -447,7 +447,7 @@ impl Engine for Portfolio {
                 if let Some(ui) = self.ui.as_ref() {
                     ui.finish(res);
                 }
-                return self.finish_checking();
+                return self.finish_check();
             }
         }
     }
@@ -472,7 +472,6 @@ pub struct LightPortfolio {
     pub base: EngineBase,
     ts: Transys,
     sym: VarSymbols,
-    cfg: LightPortfolioConfig,
     ecfgs: Vec<EngineConfig>,
     engines: Vec<Box<dyn Engine>>,
 }
@@ -484,9 +483,12 @@ impl LightPortfolio {
         sym: VarSymbols,
         ecfgs: Vec<EngineConfig>,
     ) -> Self {
+        let base_cfg = EngineConfigBase {
+            time_limit: cfg.time_limit.map(|t| t as u64),
+            ..Default::default()
+        };
         Self {
-            base: EngineBase::new(1, Default::default()),
-            cfg,
+            base: EngineBase::new(1, base_cfg),
             ecfgs,
             ts,
             sym,
@@ -497,6 +499,7 @@ impl LightPortfolio {
 
 impl Engine for LightPortfolio {
     fn check(&mut self) -> MpMcResult {
+        self.start_check();
         self.tracer.trace_state(0, McState::Running(None));
         let need_cert = self.tracer.need_cert();
         let engines: Vec<_> = self
@@ -509,7 +512,6 @@ impl Engine for LightPortfolio {
         let (tx, rx) = mpsc::channel();
         let mut joins = Vec::new();
         with_log_level(log::LevelFilter::Warn, || {
-            let start = Instant::now();
             let num_engines = engines.len();
             for mut e in engines {
                 let tx = tx.clone();
@@ -528,14 +530,7 @@ impl Engine for LightPortfolio {
             }
             let mut finished = 0;
             while finished < num_engines {
-                if self.ctrl.is_terminated() {
-                    info!("LightPortfolio interrupted by external signal.");
-                    break;
-                }
-                if let Some(t) = self.cfg.time_limit
-                    && start.elapsed().as_secs() >= t as u64
-                {
-                    info!("LightPortfolio terminated by timeout.");
+                if self.should_stop() {
                     break;
                 }
                 match rx.recv_timeout(std::time::Duration::from_millis(100)) {
@@ -563,6 +558,6 @@ impl Engine for LightPortfolio {
                 self.engines.push(e);
             }
         });
-        self.finish_checking()
+        self.finish_check()
     }
 }

@@ -44,8 +44,12 @@ impl EngineConfigBase {
     }
 
     pub fn time_limit_hit(&self, start: Instant) -> bool {
+        self.remaining_time(start) == Some(0)
+    }
+
+    pub(crate) fn remaining_time(&self, start: Instant) -> Option<u64> {
         self.time_limit
-            .is_some_and(|t| start.elapsed().as_secs() >= t)
+            .map(|limit| limit.saturating_sub(start.elapsed().as_secs()))
     }
 
     pub fn validate<E: Engine>(&self, num_prop: usize) {

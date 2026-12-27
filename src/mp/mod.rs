@@ -88,6 +88,7 @@ impl MultiProp {
 
 impl Engine for MultiProp {
     fn check(&mut self) -> MpMcResult {
+        self.start_check();
         // A standalone certificate cannot assume the other properties hold.
         self.ic3_cfg.local_proof = !self.tracer.need_cert();
         for i in 0..self.ts.num_prop() {
@@ -119,7 +120,7 @@ impl Engine for MultiProp {
                 self.finish_prop(i, ic3, result);
             }
         }
-        self.finish_checking()
+        self.finish_check()
     }
 
     fn support_multi_prop() -> bool {

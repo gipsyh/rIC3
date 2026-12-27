@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     ops::Deref,
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize, Deref, DerefMut)]
@@ -184,19 +184,14 @@ impl BMC {
 
 impl Engine for BMC {
     fn check(&mut self) -> MpMcResult {
+        self.start_check();
         let prop = self.rst.bwd_prop(0);
-        let start = Instant::now();
         for k in (self.cfg.start..=self.cfg.end).step_by(self.step) {
-            if self.ctrl.is_terminated() {
-                return self.finish_checking();
+            if self.should_stop() {
+                return self.finish_check();
             }
             let mut time_limit = self.cfg.step_time_limit;
-            if let Some(limit) = self.cfg.time_limit {
-                let time = start.elapsed().as_secs();
-                if start.elapsed().as_secs() >= limit {
-                    return self.finish_checking();
-                }
-                let remain = limit - time;
+            if let Some(remain) = self.cfg.remaining_time(self.start_time) {
                 time_limit = Some(time_limit.map_or(remain, |tl| tl.min(remain)));
             }
             self.tracer.trace_state(prop, McState::Running(Some(k)));
@@ -217,8 +212,8 @@ impl Engine for BMC {
                 self.solver.try_solve(&assump, vec![])
             };
             let Some(r) = r else {
-                if self.ctrl.is_terminated() {
-                    return self.finish_checking();
+                if self.should_stop() {
+                    return self.finish_check();
                 }
                 continue;
             };
@@ -229,7 +224,7 @@ impl Engine for BMC {
                     self.tracer
                         .trace_cert(&McCertificate::Bl(McBlCertificate::SAT(cex)));
                 }
-                return self.finish_checking();
+                return self.finish_check();
             }
             self.set_result(prop, McResult::Unknown(Some(k)));
             if self.cfg.kissat {
@@ -237,7 +232,7 @@ impl Engine for BMC {
             }
         }
         info!("bmc reached bound {}, stopping search", self.cfg.end);
-        self.finish_checking()
+        self.finish_check()
     }
 
     fn set_extractor(&mut self, extractor: Box<dyn ExtractorIf>) {
