@@ -1,4 +1,4 @@
-use crate::wltransys::{WlTransys, cert::WlCex};
+use crate::wltransys::{WlTranSys, cert::WlCex};
 use bitwuzla::Bitwuzla;
 use giputils::hash::GHashMap;
 use logicrs::{
@@ -7,16 +7,16 @@ use logicrs::{
 };
 
 #[derive(Clone)]
-pub struct WlTransysUnroll {
-    pub ts: WlTransys,
+pub struct WlTranSysUnroll {
+    pub ts: WlTranSys,
     pub num_unroll: usize,
     next_map: GHashMap<Term, Vec<Term>>,
     /// create new var for next state of latch
     new_next_latch: Option<Vec<Term>>,
 }
 
-impl WlTransysUnroll {
-    pub fn new(ts: WlTransys) -> Self {
+impl WlTranSysUnroll {
+    pub fn new(ts: WlTranSys) -> Self {
         let mut next_map = GHashMap::new();
         for t in ts
             .input

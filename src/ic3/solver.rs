@@ -1,5 +1,5 @@
 use super::IC3;
-use crate::transys::TransysIf;
+use crate::transys::TranSysIf;
 use log::trace;
 use logicrs::{Lit, LitOrdVec, LitVec, Var, satif::Satif};
 use rand::{RngExt, seq::SliceRandom};

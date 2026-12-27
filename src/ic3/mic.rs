@@ -1,5 +1,5 @@
 use super::IC3;
-use crate::{ic3::IC3Config, transys::TransysIf};
+use crate::{ic3::IC3Config, transys::TranSysIf};
 use giputils::hash::GHashSet;
 use log::trace;
 use logicrs::{Lit, LitOrdVec, LitVec, satif::Satif};

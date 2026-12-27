@@ -1,10 +1,10 @@
-use super::{Transys, TransysIf};
+use super::{TranSys, TranSysIf};
 use crate::transys::certify::Restore;
 use giputils::hash::GHashMap;
 use logicrs::{Lit, LitVec, Var, VarLMap, VarRange};
 use std::mem::take;
 
-impl Transys {
+impl TranSys {
     pub fn frozens(&self) -> Vec<Var> {
         let mut frozens = vec![Var::CONST];
         frozens.extend(

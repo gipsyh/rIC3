@@ -1,7 +1,7 @@
-use super::WlTransys;
+use super::WlTranSys;
 use crate::{
     transys::{
-        Transys, TransysIf,
+        TranSys, TranSysIf,
         certify::{BlCex, BlProof},
     },
     wltransys::cert::{WlCex, WlProof},
@@ -17,7 +17,7 @@ use logicrs::{
 };
 use serde::{Deserialize, Serialize};
 
-impl WlTransys {
+impl WlTranSys {
     fn bitblast(&self) -> (Self, GHashMap<Term, TermVec>, GHashMap<Term, (Term, usize)>) {
         let mut rst = GHashMap::new();
         let mut map = GHashMap::new();
@@ -96,7 +96,7 @@ impl WlTransys {
         )
     }
 
-    fn lower_to_ts(&self) -> (Transys, GHashMap<Var, Term>) {
+    fn lower_to_ts(&self) -> (TranSys, GHashMap<Var, Term>) {
         let mut rst = GHashMap::new();
         let mut dc = DagCnf::new();
         let mut map = GHashMap::new();
@@ -133,7 +133,7 @@ impl WlTransys {
         }
         let bad: LitVec = cnf_encode_terms(self.bad.iter(), &mut dc, &mut map).collect();
         (
-            Transys {
+            TranSys {
                 input,
                 latch,
                 bad,
@@ -148,7 +148,7 @@ impl WlTransys {
         )
     }
 
-    fn bitblast_to_ts_inner(&self) -> (Transys, BitblastMap) {
+    fn bitblast_to_ts_inner(&self) -> (TranSys, BitblastMap) {
         let (bitblast, bb_map, bb_rst) = self.bitblast();
         let (ts, v2t) = bitblast.lower_to_ts();
         let t2v: GHashMap<Term, Var> = v2t.iter().map(|(&x, y)| (y.clone(), x)).collect();
@@ -166,7 +166,7 @@ impl WlTransys {
         (ts, BitblastMap { w2b, b2w })
     }
 
-    pub fn bitblast_to_ts(&self) -> (Transys, BitblastMap) {
+    pub fn bitblast_to_ts(&self) -> (TranSys, BitblastMap) {
         let res = self.bitblast_to_ts_inner();
         term_gc();
         res
@@ -296,7 +296,7 @@ impl BitblastMap {
         res
     }
 
-    pub fn restore_proof(&self, wts: &WlTransys, proof: &BlProof) -> WlProof {
+    pub fn restore_proof(&self, wts: &WlTranSys, proof: &BlProof) -> WlProof {
         let mut res = wts.clone();
         res.bad.clear();
         let mut new_latch = Vec::new();

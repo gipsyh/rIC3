@@ -3,9 +3,9 @@ mod array;
 use super::Frontend;
 use crate::{
     McBlCertificate, McWlCertificate,
-    transys::{self as bl, Transys},
+    transys::{self as bl, TranSys},
     wltransys::{
-        WlTransys,
+        WlTranSys,
         bitblast::BitblastMap,
         cert::{Restore, WlCex, WlProof},
         symbol::WlTsSymbol,
@@ -21,7 +21,7 @@ use logicrs::{
 };
 use std::{fmt::Display, mem::take, path::Path, process::Command};
 
-impl WlTransys {
+impl WlTranSys {
     fn from_btor(btor: &Btor) -> (Self, WlTsSymbol) {
         assert!(
             btor.input
@@ -47,8 +47,8 @@ impl WlTransys {
     }
 }
 
-impl From<&WlTransys> for Btor {
-    fn from(wl: &WlTransys) -> Btor {
+impl From<&WlTranSys> for Btor {
+    fn from(wl: &WlTranSys) -> Btor {
         Btor {
             input: wl.input.clone(),
             latch: wl.latch.clone(),
@@ -63,7 +63,7 @@ impl From<&WlTransys> for Btor {
     }
 }
 
-impl WlTransys {
+impl WlTranSys {
     pub fn to_btor_with_sym(&self, symbols: &WlTsSymbol) -> Btor {
         Btor {
             input: self.input.clone(),
@@ -81,14 +81,14 @@ impl WlTransys {
 
 #[allow(unused)]
 pub struct BtorFrontend {
-    owts: WlTransys,
-    wts: WlTransys,
+    owts: WlTranSys,
+    wts: WlTranSys,
     symbols: WlTsSymbol,
     idmap: GHashMap<Term, usize>,
     no_next: GHashSet<Term>,
     rst: Restore,
     tf: WlTransformStack,
-    ts: Option<Transys>,
+    ts: Option<TranSys>,
     bb_rst: Option<BitblastMap>,
 }
 
@@ -99,7 +99,7 @@ impl BtorFrontend {
             btor.bad.push(Term::bool_const(false));
             btor.prop_label.push(String::new());
         }
-        let (owts, symbols) = WlTransys::from_btor(&btor);
+        let (owts, symbols) = WlTranSys::from_btor(&btor);
         let mut idmap = GHashMap::new();
         for (id, i) in owts.input.iter().enumerate() {
             idmap.insert(i.clone(), id);
@@ -213,7 +213,7 @@ impl BtorFrontend {
 }
 
 impl Frontend for BtorFrontend {
-    fn ts(&mut self) -> (bl::Transys, VarSymbols) {
+    fn ts(&mut self) -> (bl::TranSys, VarSymbols) {
         let mut wts = self.wts.clone();
         let mut wsym = self.symbols.clone();
         let tf = wts.simplify(&mut vec![]);
@@ -235,7 +235,7 @@ impl Frontend for BtorFrontend {
         (ts, VarSymbols::new())
     }
 
-    fn wts(&mut self) -> (WlTransys, WlTsSymbol) {
+    fn wts(&mut self) -> (WlTranSys, WlTsSymbol) {
         (self.wts.clone(), self.symbols.clone())
     }
 

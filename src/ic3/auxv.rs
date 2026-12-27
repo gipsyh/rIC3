@@ -1,4 +1,4 @@
-use crate::{ic3::IC3, transys::TransysIf};
+use crate::{ic3::IC3, transys::TranSysIf};
 use giputils::{hash::GHashSet, ptr::Grc};
 use logicrs::{DagCnf, Var};
 

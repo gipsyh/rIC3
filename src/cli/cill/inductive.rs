@@ -6,7 +6,7 @@ use logicrs::{LitVvec, VarSymbols};
 use rIC3::{
     Engine, McResult,
     ic3::{IC3, IC3Config},
-    transys::{TransysIf, certify::BlCex, unroll::TransysUnroll},
+    transys::{TranSysIf, certify::BlCex, unroll::TranSysUnroll},
 };
 use ratatui::crossterm::style::Stylize;
 use rayon::{ThreadPoolBuilder, prelude::*};
@@ -79,7 +79,7 @@ impl CIll {
             invariants.extend(inv);
         }
         invariants.subsume_simplify();
-        let mut uts = TransysUnroll::new(&self.ts);
+        let mut uts = TranSysUnroll::new(&self.ts);
         uts.unroll();
         let kind_results: Vec<_> = with_log_level(LevelFilter::Error, || {
             results

@@ -4,8 +4,8 @@ use crate::{
         aig::{AigFrontend, certifaiger_check},
         btor::{BtorFrontend, cerbtora_check},
     },
-    transys::Transys,
-    wltransys::{WlTransys, symbol::WlTsSymbol},
+    transys::TranSys,
+    wltransys::{WlTranSys, symbol::WlTsSymbol},
 };
 use ::aig::Aig;
 use ::btor::Btor;
@@ -21,9 +21,9 @@ pub mod aig;
 pub mod btor;
 
 pub trait Frontend: Send {
-    fn ts(&mut self) -> (Transys, VarSymbols);
+    fn ts(&mut self) -> (TranSys, VarSymbols);
 
-    fn wts(&mut self) -> (WlTransys, WlTsSymbol) {
+    fn wts(&mut self) -> (WlTranSys, WlTsSymbol) {
         panic!("frontend unsupported for wltransys")
     }
 

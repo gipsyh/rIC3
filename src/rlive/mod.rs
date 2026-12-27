@@ -2,7 +2,7 @@ use crate::{
     BlCex, Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState, MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
     ic3::{IC3, IC3Config},
-    transys::{Transys, TransysIf, certify::Restore},
+    transys::{TranSys, TranSysIf, certify::Restore},
 };
 use clap::{Args, Parser};
 use derive_more::{Deref, DerefMut};
@@ -18,9 +18,9 @@ pub struct Rlive {
     pub base: EngineBase,
     #[allow(unused)]
     cfg: RliveConfig,
-    ts: Transys,
+    ts: TranSys,
     rcfg: IC3Config, // reach check config
-    rts: Transys,    // reach check ts
+    rts: TranSys,    // reach check ts
     base_var: Var,   // base var
     trace: Vec<LitOrdVec>,
     cex: Vec<BlCex>,
@@ -137,7 +137,7 @@ impl Rlive {
 }
 
 impl Rlive {
-    pub fn new(cfg: RliveConfig, mut ts: Transys) -> Self {
+    pub fn new(cfg: RliveConfig, mut ts: TranSys) -> Self {
         warn!("rlive is unstable, use with caution");
         let num_prop = usize::from(!ts.justice.is_empty());
         cfg.validate(num_prop);

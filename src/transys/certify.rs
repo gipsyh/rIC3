@@ -1,6 +1,6 @@
 use crate::{
     gipsat::DagCnfSolver,
-    transys::{Transys, TransysIf, unroll::TransysUnroll},
+    transys::{TranSys, TranSysIf, unroll::TranSysUnroll},
 };
 use derive_more::{Deref, DerefMut};
 use giputils::hash::GHashMap;
@@ -85,7 +85,7 @@ impl BlCex {
         res
     }
 
-    pub fn exact_init_state(&mut self, ts: &impl TransysIf) {
+    pub fn exact_init_state(&mut self, ts: &impl TranSysIf) {
         let assump: Vec<_> = self.state[0]
             .iter()
             .chain(self.input[0].iter())
@@ -106,8 +106,8 @@ impl BlCex {
         (self.input[0], self.state[0]) = (input, state);
     }
 
-    pub fn exact_state(&mut self, ts: &Transys, init: bool) {
-        let mut uts = TransysUnroll::new(ts);
+    pub fn exact_state(&mut self, ts: &TranSys, init: bool) {
+        let mut uts = TranSysUnroll::new(ts);
         uts.unroll_to(self.len() - 1);
         let mut solver = cadical::CaDiCaL::new();
         if init {
@@ -131,7 +131,7 @@ impl BlCex {
         };
     }
 
-    pub fn lift(&mut self, ts: &Transys, additional_target: Option<impl Fn(usize) -> LitVec>) {
+    pub fn lift(&mut self, ts: &TranSys, additional_target: Option<impl Fn(usize) -> LitVec>) {
         let mut slv = DagCnfSolver::new(&ts.rel);
         let mut last_target = LitVec::from(ts.bad[self.prop]);
         for k in (0..self.len()).rev() {
@@ -157,16 +157,16 @@ impl BlCex {
 pub struct BlProof {
     #[deref]
     #[deref_mut]
-    pub proof: Transys,
+    pub proof: TranSys,
     pub prop: usize,
 }
 
 impl BlProof {
-    pub fn new(p: Transys) -> Self {
+    pub fn new(p: TranSys) -> Self {
         Self { proof: p, prop: 0 }
     }
 
-    pub fn merge(&mut self, other: &Self, ts: &Transys) {
+    pub fn merge(&mut self, other: &Self, ts: &TranSys) {
         self.proof
             .merge(&other.proof, |v| (v <= ts.max_var()).then_some(v));
     }
@@ -183,7 +183,7 @@ pub struct Restore {
 }
 
 impl Restore {
-    pub fn new(ts: &Transys) -> Self {
+    pub fn new(ts: &TranSys) -> Self {
         Self {
             bvmap: VarVMap::new_self_map(ts.max_var()),
             fvmap: VarVMap::new_self_map(ts.max_var()),
@@ -317,7 +317,7 @@ impl Restore {
         self.init_var
     }
 
-    pub fn get_init_var(&mut self, ts: &mut Transys) -> Var {
+    pub fn get_init_var(&mut self, ts: &mut TranSys) -> Var {
         if let Some(iv) = self.init_var {
             return iv;
         }
@@ -350,7 +350,7 @@ impl Restore {
         cex
     }
 
-    pub fn restore_proof(&self, mut proof: BlProof, ts: &Transys) -> BlProof {
+    pub fn restore_proof(&self, mut proof: BlProof, ts: &TranSys) -> BlProof {
         let prop = self.bwd_prop(proof.prop);
         let mut res = ts.clone();
         res.bad = LitVec::from(ts.bad[prop]);

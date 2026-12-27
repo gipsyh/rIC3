@@ -2,7 +2,7 @@ use crate::{
     BlCex, BlProof, Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState,
     MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
-    transys::{Transys, TransysIf, certify::Restore, nodep::NoDepTransys, unroll::TransysUnroll},
+    transys::{TranSys, TranSysIf, certify::Restore, nodep::NoDepTranSys, unroll::TranSysUnroll},
     utils::EngineCtrl,
 };
 use clap::{Args, Parser};
@@ -71,13 +71,13 @@ pub struct Kind {
     #[deref]
     #[deref_mut]
     pub base: EngineBase,
-    uts: TransysUnroll<NoDepTransys>,
+    uts: TranSysUnroll<NoDepTranSys>,
     cfg: KindConfig,
     solver: Box<dyn Satif>,
     slv_trans_k: usize,
     slv_bad_k: usize,
-    ots: Transys,
-    _ts: Box<NoDepTransys>,
+    ots: TranSys,
+    _ts: Box<NoDepTranSys>,
     rst: Restore,
 }
 
@@ -98,7 +98,7 @@ impl TerminateCtrl for KindCtrl {
 }
 
 impl Kind {
-    pub fn new(cfg: KindConfig, mut ts: Transys) -> Self {
+    pub fn new(cfg: KindConfig, mut ts: TranSys) -> Self {
         cfg.validate(ts.num_prop());
         let ots = ts.clone();
         let mut rst = Restore::new(&ts);
@@ -111,7 +111,7 @@ impl Kind {
             ts.simplify(&mut rst);
         }
         let ts = Box::new(ts);
-        let mut uts = TransysUnroll::new(ts.deref());
+        let mut uts = TranSysUnroll::new(ts.deref());
         if cfg.simple_path {
             uts.enable_simple_path();
         }

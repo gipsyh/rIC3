@@ -6,8 +6,8 @@ use logicrs::fol::{TermManager, set_term_mgr, term_gc, term_mgr};
 use rIC3::{
     McResult,
     config::EngineConfig,
-    transys::Transys,
-    wltransys::{WlTransys, bitblast::BitblastMap, symbol::WlTsSymbol},
+    transys::TranSys,
+    wltransys::{WlTranSys, bitblast::BitblastMap, symbol::WlTsSymbol},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
@@ -151,7 +151,7 @@ impl Ric3Proj {
 
     pub fn save_wts(
         &self,
-        wts: &WlTransys,
+        wts: &WlTranSys,
         wsym: &WlTsSymbol,
         path: impl AsRef<Path>,
     ) -> anyhow::Result<()> {
@@ -163,13 +163,13 @@ impl Ric3Proj {
         Ok(())
     }
 
-    pub fn load_wts(&self, path: impl AsRef<Path>) -> anyhow::Result<(WlTransys, WlTsSymbol)> {
+    pub fn load_wts(&self, path: impl AsRef<Path>) -> anyhow::Result<(WlTranSys, WlTsSymbol)> {
         term_gc();
         assert!(term_mgr().is_empty());
         let tm: TermManager = self.load_serde_obj(path.as_ref().join("term.ron"))?;
         set_term_mgr(tm);
         term_mgr().enable_id_map();
-        let wts: WlTransys = self.load_serde_obj(path.as_ref().join("wts.ron"))?;
+        let wts: WlTranSys = self.load_serde_obj(path.as_ref().join("wts.ron"))?;
         let wsym: WlTsSymbol = self.load_serde_obj(path.as_ref().join("wsym.ron"))?;
         term_mgr().disable_id_map();
         Ok((wts, wsym))
@@ -178,7 +178,7 @@ impl Ric3Proj {
     /// wts: Option<BitblastMap, Path link of wts>
     pub fn save_ts(
         &self,
-        ts: &Transys,
+        ts: &TranSys,
         wts: Option<(&BitblastMap, impl AsRef<Path>)>,
         path: impl AsRef<Path>,
     ) -> anyhow::Result<()> {

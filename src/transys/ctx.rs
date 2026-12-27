@@ -1,8 +1,8 @@
-use super::{Transys, TransysIf};
+use super::{TranSys, TranSysIf};
 use logicrs::{DagCnf, Lit, LitFixedVec, LitMap, LitVec, LitVvec, Var, VarMap};
 
 #[derive(Clone, Debug)]
-pub struct TransysCtx {
+pub struct TranSysCtx {
     pub input: Vec<Var>,
     pub latch: Vec<Var>,
     pub init: LitVvec,
@@ -16,7 +16,7 @@ pub struct TransysCtx {
     pub max_latch: Var,
 }
 
-impl TransysIf for TransysCtx {
+impl TranSysIf for TranSysCtx {
     #[inline]
     fn max_var(&self) -> Var {
         self.rel.max_var()
@@ -82,7 +82,7 @@ impl TransysIf for TransysCtx {
     }
 }
 
-impl TransysCtx {
+impl TranSysCtx {
     #[inline]
     pub fn num_var(&self) -> usize {
         Into::<usize>::into(self.max_var()) + 1
@@ -102,8 +102,8 @@ impl TransysCtx {
     }
 }
 
-impl Transys {
-    pub fn ctx(&self) -> TransysCtx {
+impl TranSys {
+    pub fn ctx(&self) -> TranSysCtx {
         let input = self.input.clone();
         let mut latch = self.latch.clone();
         latch.sort();
@@ -129,7 +129,7 @@ impl Transys {
                 }
             }
         }
-        TransysCtx {
+        TranSysCtx {
             input,
             latch,
             init,

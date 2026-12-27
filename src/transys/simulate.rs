@@ -1,13 +1,13 @@
 use crate::{
     gipsat::DagCnfSolver,
-    transys::{Transys, TransysIf},
+    transys::{TranSys, TranSysIf},
 };
 use giputils::bitvec::BitVec;
 use logicrs::{LitVec, Var, VarBitVec, satif::Satif};
 use rand::{SeedableRng, rngs::StdRng};
 
 struct Simulate<'t> {
-    ts: &'t Transys,
+    ts: &'t TranSys,
     sim: VarBitVec,
     slv: DagCnfSolver,
     consider: Vec<Var>,
@@ -45,7 +45,7 @@ impl Simulate<'_> {
     }
 }
 
-impl Transys {
+impl TranSys {
     pub fn init_simulation(&self, num_word: usize) -> VarBitVec {
         let mut slv = DagCnfSolver::new(&self.rel);
         for cls in self.constraint() {

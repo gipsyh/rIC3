@@ -1,11 +1,11 @@
-use super::{Transys, TransysIf};
+use super::{TranSys, TranSysIf};
 use crate::transys::certify::Restore;
 use giputils::hash::GHashMap;
 use logicrs::{Cnf, Lit, LitFixedVec, LitVec, Var, satif::Satif};
 use std::mem::take;
 
 #[derive(Default, Debug, Clone)]
-pub struct NoDepTransys {
+pub struct NoDepTranSys {
     pub input: Vec<Var>,
     pub latch: Vec<Var>,
     pub next: GHashMap<Var, Lit>,
@@ -16,7 +16,7 @@ pub struct NoDepTransys {
     pub rel: Cnf,
 }
 
-impl NoDepTransys {
+impl NoDepTranSys {
     pub fn assert_constraint(&mut self) {
         for c in take(&mut self.constraint) {
             self.rel.add_clause(&[c]);
@@ -80,7 +80,7 @@ impl NoDepTransys {
     }
 }
 
-impl TransysIf for NoDepTransys {
+impl TranSysIf for NoDepTranSys {
     #[inline]
     fn max_var(&self) -> Var {
         self.rel.max_var()
@@ -127,9 +127,9 @@ impl TransysIf for NoDepTransys {
     }
 }
 
-impl Transys {
-    pub fn remove_dep(self) -> NoDepTransys {
-        NoDepTransys {
+impl TranSys {
+    pub fn remove_dep(self) -> NoDepTranSys {
+        NoDepTranSys {
             input: self.input,
             latch: self.latch,
             next: self.next,

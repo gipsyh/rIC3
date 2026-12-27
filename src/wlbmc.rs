@@ -1,7 +1,7 @@
 use crate::{
     Engine, EngineBase, McCertificate, McResult, McState, McWlCertificate, MpMcResult, WlCex,
     config::EngineConfigBase,
-    wltransys::{WlTransys, unroll::WlTransysUnroll},
+    wltransys::{WlTranSys, unroll::WlTranSysUnroll},
 };
 use clap::Args;
 use derive_more::{Deref, DerefMut};
@@ -26,19 +26,19 @@ pub struct WlBMC {
     #[deref_mut]
     pub base: EngineBase,
     cfg: WlBMCConfig,
-    uts: WlTransysUnroll,
+    uts: WlTranSysUnroll,
     solver: bitwuzla::Bitwuzla,
     solver_k: usize,
 }
 
 impl WlBMC {
-    pub fn new(cfg: WlBMCConfig, mut wts: WlTransys) -> Self {
+    pub fn new(cfg: WlBMCConfig, mut wts: WlTranSys) -> Self {
         cfg.validate(wts.bad.len());
         let num_prop = wts.bad.len();
         if let Some(&prop) = cfg.prop.first() {
             wts.bad = vec![wts.bad[prop].clone()];
         }
-        let uts = WlTransysUnroll::new(wts);
+        let uts = WlTranSysUnroll::new(wts);
         let mut solver = bitwuzla::Bitwuzla::new();
         for (l, i) in uts.ts.init.iter() {
             solver.assert(&l.teq(i));

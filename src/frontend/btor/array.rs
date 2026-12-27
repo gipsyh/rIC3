@@ -1,9 +1,9 @@
-use crate::wltransys::WlTransys;
+use crate::wltransys::WlTranSys;
 use giputils::hash::GHashMap;
 use logicrs::fol::{FolOp, Sort, Term, TermType};
 use std::ops::Deref;
 
-impl WlTransys {
+impl WlTranSys {
     fn _term_abs_array(&mut self, term: &Term, map: &mut GHashMap<Term, Term>) -> Term {
         if let Some(t) = map.get(term) {
             return t.clone();

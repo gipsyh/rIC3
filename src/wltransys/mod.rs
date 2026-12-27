@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::mem::take;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct WlTransys {
+pub struct WlTranSys {
     pub input: Vec<Term>,
     pub latch: Vec<Term>,
     pub init: GHashMap<Term, Term>,
@@ -24,7 +24,7 @@ pub struct WlTransys {
     pub justice: Vec<Term>,
 }
 
-impl WlTransys {
+impl WlTranSys {
     pub fn print_info(&self) {
         println!("num input: {}", self.input.len());
         println!("num latch: {}", self.latch.len());

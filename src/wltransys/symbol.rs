@@ -1,4 +1,4 @@
-use crate::wltransys::WlTransys;
+use crate::wltransys::WlTranSys;
 use derive_more::{Deref, DerefMut};
 use giputils::hash::GHashMap;
 use logicrs::fol::{Term, TermSymbol};
@@ -69,11 +69,11 @@ fn apply_subst(term: &Term, subst: &GHashMap<Term, Term>) -> Term {
 }
 
 pub fn link_wts_by_symbol(
-    x_wts: &WlTransys,
+    x_wts: &WlTranSys,
     x_wsym: &WlTsSymbol,
-    y_wts: WlTransys,
+    y_wts: WlTranSys,
     y_wsym: WlTsSymbol,
-) -> anyhow::Result<(WlTransys, WlTsSymbol, Vec<String>)> {
+) -> anyhow::Result<(WlTranSys, WlTsSymbol, Vec<String>)> {
     let (subst, unlinked_symbols) = make_substitution(&x_wsym, &y_wsym)?;
     let mut linked_wts = x_wts.clone();
     let mut linked_wsym = x_wsym.clone();

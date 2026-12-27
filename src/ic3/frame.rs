@@ -1,5 +1,5 @@
 use super::{IC3, proofoblig::ProofObligation};
-use crate::transys::TransysCtx;
+use crate::transys::TranSysCtx;
 use derive_more::{Deref, DerefMut, IntoIterator};
 use giputils::hash::GHashSet;
 use giputils::ptr::Grc;
@@ -45,7 +45,7 @@ pub struct Frames {
 }
 
 impl Frames {
-    pub fn new(ts: &Grc<TransysCtx>) -> Self {
+    pub fn new(ts: &Grc<TranSysCtx>) -> Self {
         let mut tmp_lit_set = LitSet::new();
         tmp_lit_set.extend_to(ts.max_latch);
         Self {

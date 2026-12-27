@@ -2,7 +2,7 @@ use crate::{
     Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState, MpMcResult,
     config::{EngineConfigBase, PreprocConfig},
     ic3::{IC3, IC3Config},
-    transys::{Transys, TransysIf, certify::Restore},
+    transys::{TranSys, TranSysIf, certify::Restore},
 };
 use clap::{ArgAction, Args};
 use derive_more::{Deref, DerefMut};
@@ -39,14 +39,14 @@ pub struct MultiProp {
     #[deref_mut]
     pub base: EngineBase,
     cfg: MultiPropConfig,
-    ots: Transys,
-    ts: Transys,
+    ots: TranSys,
+    ts: TranSys,
     rst: Restore,
     ic3_cfg: IC3Config,
 }
 
 impl MultiProp {
-    pub fn new(cfg: MultiPropConfig, mut ts: Transys) -> Self {
+    pub fn new(cfg: MultiPropConfig, mut ts: TranSys) -> Self {
         cfg.validate(ts.num_prop());
         let num_prop = ts.num_prop();
         let ots = ts.clone();

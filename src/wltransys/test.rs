@@ -12,7 +12,7 @@ mod tests {
         let next = &input + &latch;
         let bad = input.teq(&latch);
 
-        let wts = WlTransys {
+        let wts = WlTranSys {
             input: vec![input.clone()],
             latch: vec![latch.clone()],
             init: GHashMap::from_iter([(latch.clone(), init.clone())]),
@@ -25,7 +25,7 @@ mod tests {
 
         let content = ron::to_string(&wts).unwrap();
         term_mgr().enable_id_map();
-        let restored: WlTransys = ron::from_str(&content).unwrap();
+        let restored: WlTranSys = ron::from_str(&content).unwrap();
 
         assert_eq!(restored.input, vec![input]);
         assert_eq!(restored.latch, vec![latch.clone()]);

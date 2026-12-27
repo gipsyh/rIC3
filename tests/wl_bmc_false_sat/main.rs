@@ -2,15 +2,15 @@
 mod it;
 
 use logicrs::fol::{Sort, Term};
-use rIC3::wltransys::{WlTransys, unroll::WlTransysUnroll};
+use rIC3::wltransys::{WlTranSys, unroll::WlTranSysUnroll};
 use std::path::Path;
 
 #[test]
 fn unrolling_a_toggle_preserves_every_frame() {
     let latch = Term::new_var(Sort::bool());
-    let mut ts = WlTransys::default();
+    let mut ts = WlTranSys::default();
     ts.add_latch(latch.clone(), Some(Term::bool_const(false)), !&latch);
-    let mut unroll = WlTransysUnroll::new(ts);
+    let mut unroll = WlTranSysUnroll::new(ts);
     unroll.unroll_to(4);
     for depth in 0..=4 {
         let expected = if depth % 2 == 0 {

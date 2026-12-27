@@ -1,20 +1,20 @@
 use crate::{
     gipsat::{DagCnfSolver, SolverStatistic},
-    transys::{TransysCtx, TransysIf},
+    transys::{TranSysCtx, TranSysIf},
 };
 use giputils::ptr::Grc;
 use logicrs::{Lit, LitVec, Var, satif::Satif};
 
 #[derive(Clone)]
-pub struct TransysSolver {
+pub struct TranSysSolver {
     pub dcs: DagCnfSolver,
-    ts: Grc<TransysCtx>,
+    ts: Grc<TranSysCtx>,
 
     relind: LitVec,
 }
 
-impl TransysSolver {
-    pub fn new(ts: &Grc<TransysCtx>) -> Self {
+impl TranSysSolver {
+    pub fn new(ts: &Grc<TranSysCtx>) -> Self {
         let mut dcs = DagCnfSolver::new(&ts.rel);
         for c in ts.constraint.iter() {
             dcs.add_clause(&[*c]);
@@ -122,7 +122,7 @@ impl TransysSolver {
     }
 }
 
-impl Satif for TransysSolver {
+impl Satif for TranSysSolver {
     #[inline]
     fn new_var(&mut self) -> Var {
         self.dcs.new_var()

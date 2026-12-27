@@ -5,7 +5,7 @@ use self::lemma_mgr::LemmaMgr;
 use self::ui::PortfolioUi;
 use crate::config::{EngineConfig, EngineConfigBase, PreprocConfig, WorkerConfigs};
 use crate::tracer::witness_channel_tracer;
-use crate::transys::{Transys, TransysIf, certify::Restore};
+use crate::transys::{TranSys, TranSysIf, certify::Restore};
 use crate::ui::UiRenderer;
 use crate::utils::{
     CertIpcRx, CertIpcTx, LemmaIpcRx, LemmaIpcTx, StateIpcRx, StateIpcTx, install_interrupt_handler,
@@ -75,8 +75,8 @@ pub struct Portfolio {
     #[deref]
     #[deref_mut]
     pub base: EngineBase,
-    ots: Transys,
-    ts: Transys,
+    ots: TranSys,
+    ts: TranSys,
     sym: VarSymbols,
     rst: Restore,
     cfg: PortfolioConfig,
@@ -110,7 +110,7 @@ struct Worker {
 }
 
 impl Worker {
-    fn run(&self, ts: &Transys, sym: &VarSymbols, channels: WorkerChannels) -> ! {
+    fn run(&self, ts: &TranSys, sym: &VarSymbols, channels: WorkerChannels) -> ! {
         set_max_level(LevelFilter::Warn);
         // We are already in the forked child, so take ownership of the inherited
         // in-memory model directly instead of reparsing or serializing it.
@@ -131,7 +131,7 @@ impl Worker {
 }
 
 impl Portfolio {
-    pub fn new(mut ts: Transys, sym: VarSymbols, cfg: PortfolioConfig) -> anyhow::Result<Self> {
+    pub fn new(mut ts: TranSys, sym: VarSymbols, cfg: PortfolioConfig) -> anyhow::Result<Self> {
         cfg.validate(ts.num_prop());
         let mut rst = Restore::new(&ts);
         let ots = ts.clone();
@@ -470,7 +470,7 @@ pub struct LightPortfolio {
     #[deref]
     #[deref_mut]
     pub base: EngineBase,
-    ts: Transys,
+    ts: TranSys,
     sym: VarSymbols,
     ecfgs: Vec<EngineConfig>,
     engines: Vec<Box<dyn Engine>>,
@@ -479,7 +479,7 @@ pub struct LightPortfolio {
 impl LightPortfolio {
     pub fn new(
         cfg: LightPortfolioConfig,
-        ts: Transys,
+        ts: TranSys,
         sym: VarSymbols,
         ecfgs: Vec<EngineConfig>,
     ) -> Self {

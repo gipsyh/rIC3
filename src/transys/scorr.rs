@@ -1,7 +1,7 @@
 use crate::{
     config::PreprocConfig,
     gipsat::DagCnfSolver,
-    transys::{Transys, TransysIf, certify::Restore},
+    transys::{TranSys, TranSysIf, certify::Restore},
 };
 use giputils::{bitvec::BitVec, hash::GHashMap};
 use log::{debug, info};
@@ -9,7 +9,7 @@ use logicrs::{Lit, LitVec, Var, VarLMap, satif::Satif};
 use std::time::Instant;
 
 pub struct Scorr {
-    ts: Transys,
+    ts: TranSys,
     rst: Restore,
     init_slv: DagCnfSolver,
     ind_slv: DagCnfSolver,
@@ -17,7 +17,7 @@ pub struct Scorr {
 }
 
 impl Scorr {
-    pub fn new(ts: Transys, cfg: &PreprocConfig, rst: Restore) -> Self {
+    pub fn new(ts: TranSys, cfg: &PreprocConfig, rst: Restore) -> Self {
         let mut ind_slv = DagCnfSolver::new(&ts.rel);
         for c in ts.constraint.iter() {
             ind_slv.add_clause(&[*c]);
@@ -64,7 +64,7 @@ impl Scorr {
             .is_some_and(|r| !r)
     }
 
-    pub fn scorr(mut self) -> (Transys, Restore) {
+    pub fn scorr(mut self) -> (TranSys, Restore) {
         let start = Instant::now();
         let init = self.ts.init_simulation(1);
         if init.bv_len() == 0 {

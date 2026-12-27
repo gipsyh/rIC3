@@ -2,7 +2,7 @@ use crate::{
     Engine, EngineBase, McCertificate, McResult, McState, McWlCertificate, MpMcResult, WlCex,
     WlProof,
     config::EngineConfigBase,
-    wltransys::{WlTransys, unroll::WlTransysUnroll},
+    wltransys::{WlTranSys, unroll::WlTranSysUnroll},
 };
 use clap::Args;
 use derive_more::{Deref, DerefMut};
@@ -37,7 +37,7 @@ pub struct WlKind {
     #[deref]
     #[deref_mut]
     pub base: EngineBase,
-    uts: WlTransysUnroll,
+    uts: WlTranSysUnroll,
     cfg: WlKindConfig,
     solver: bitwuzla::Bitwuzla,
     solver_trans_k: usize,
@@ -45,13 +45,13 @@ pub struct WlKind {
 }
 
 impl WlKind {
-    pub fn new(cfg: WlKindConfig, mut wts: WlTransys) -> Self {
+    pub fn new(cfg: WlKindConfig, mut wts: WlTranSys) -> Self {
         cfg.validate(wts.bad.len());
         let num_prop = wts.bad.len();
         if let Some(&prop) = cfg.prop.first() {
             wts.bad = vec![wts.bad[prop].clone()];
         }
-        let uts = WlTransysUnroll::new(wts);
+        let uts = WlTranSysUnroll::new(wts);
         let solver = bitwuzla::Bitwuzla::new();
         let base = EngineBase::new(num_prop, cfg.base.clone());
         Self {
@@ -148,7 +148,7 @@ impl WlKind {
 
     fn proof(&mut self) -> WlProof {
         let mut proof = self.uts.ts.clone();
-        let mut up = WlTransysUnroll::new(proof.clone());
+        let mut up = WlTranSysUnroll::new(proof.clone());
         up.enable_new_next_latch();
         up.unroll_to(self.uts.num_unroll);
         let bad = proof.bad[0].clone();

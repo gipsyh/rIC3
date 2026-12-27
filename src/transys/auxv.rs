@@ -1,8 +1,8 @@
-use crate::transys::{Transys, TransysIf};
+use crate::transys::{TranSys, TranSysIf};
 use giputils::hash::{GHashMap, GHashSet};
 use logicrs::{DagCnf, Var, VarRange};
 
-impl Transys {
+impl TranSys {
     pub fn add_aux(&mut self, rel: &DagCnf, auxs: &GHashSet<Var>) {
         let vars = VarRange::new_inclusive(self.max_var() + 1, rel.max_var());
         let mut next = GHashMap::new();

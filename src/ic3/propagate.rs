@@ -1,7 +1,7 @@
 use crate::{
-    gipsat::TransysSolver,
+    gipsat::TranSysSolver,
     ic3::{IC3, frame::FrameLemma, mic::MicType},
-    transys::TransysIf,
+    transys::TranSysIf,
 };
 use logicrs::{LitOrdVec, LitVec, satif::Satif};
 use rand::seq::SliceRandom;
@@ -136,7 +136,7 @@ impl IC3 {
                 self.statistic.propagate.push_inf_time += start.elapsed();
                 return;
             }
-            let mut slv = TransysSolver::new(&self.tsctx);
+            let mut slv = TranSysSolver::new(&self.tsctx);
             for i in self.frame.inf.iter() {
                 slv.add_clause(&!i.as_litvec());
             }

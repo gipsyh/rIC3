@@ -22,7 +22,7 @@ use std::{
     mem::take,
 };
 
-pub trait TransysIf {
+pub trait TranSysIf {
     fn max_var(&self) -> Var;
 
     fn new_var(&mut self) -> Var;
@@ -131,7 +131,7 @@ pub trait TransysIf {
 }
 
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]
-pub struct Transys {
+pub struct TranSys {
     pub input: Vec<Var>,
     pub latch: Vec<Var>,
     pub next: GHashMap<Var, Lit>,
@@ -144,7 +144,7 @@ pub struct Transys {
     pub rel: DagCnf,
 }
 
-impl TransysIf for Transys {
+impl TranSysIf for TranSys {
     #[inline]
     fn max_var(&self) -> Var {
         self.rel.max_var()
@@ -214,7 +214,7 @@ impl TransysIf for Transys {
     }
 }
 
-impl Transys {
+impl TranSys {
     pub fn new() -> Self {
         Self::default()
     }
@@ -294,7 +294,7 @@ impl Transys {
     }
 }
 
-impl Display for Transys {
+impl Display for TranSys {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "input: {:?}", self.input)?;
         for l in self.latch.iter() {

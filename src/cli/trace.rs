@@ -15,7 +15,7 @@ use logicrs::{
 use rIC3::{
     frontend::{Frontend, btor::BtorFrontend},
     wltransys::{
-        WlTransys,
+        WlTranSys,
         cert::WlCex,
         symbol::{WlTsSymbol, link_wts_by_symbol},
     },
@@ -77,7 +77,7 @@ impl Ric3Proj {
         Ok(res)
     }
 
-    pub fn load_wts_of_trace(&self) -> anyhow::Result<(WlTransys, WlTsSymbol)> {
+    pub fn load_wts_of_trace(&self) -> anyhow::Result<(WlTranSys, WlTsSymbol)> {
         let wtsln = read_to_string(self.path("trace/wtsln"))?;
         let res = self.load_wts(wtsln)?;
         Ok(res)
@@ -205,7 +205,7 @@ fn write_trace_observer(
 fn synthesize_trace_observer(
     rcfg: &Ric3Config,
     rp: &Ric3Proj,
-    core_wts: &WlTransys,
+    core_wts: &WlTranSys,
     core_wsym: &WlTsSymbol,
     expressions: &[String],
 ) -> anyhow::Result<(WlTsSymbol, Vec<String>)> {

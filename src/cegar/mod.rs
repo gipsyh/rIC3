@@ -6,7 +6,7 @@ use crate::{
     WlProof,
     config::EngineConfigBase,
     ic3::{IC3, IC3Config},
-    wltransys::{WlTransys, bitblast::BitblastMap},
+    wltransys::{WlTranSys, bitblast::BitblastMap},
 };
 use clap::Args;
 use derive_more::{Deref, DerefMut};
@@ -38,12 +38,12 @@ pub struct Cegar {
 
 struct ActiveModel {
     ic3: IC3,
-    wts: WlTransys,
+    wts: WlTranSys,
     bb_map: BitblastMap,
 }
 
 impl Cegar {
-    pub fn new(cfg: CegarConfig, mut wts: WlTransys) -> Self {
+    pub fn new(cfg: CegarConfig, mut wts: WlTranSys) -> Self {
         cfg.validate(wts.bad.len());
         let num_prop = wts.bad.len();
         if let Some(&prop) = cfg.prop.first() {
@@ -61,7 +61,7 @@ impl Cegar {
         }
     }
 
-    fn build_model(base: &EngineBase, wts: WlTransys) -> ActiveModel {
+    fn build_model(base: &EngineBase, wts: WlTranSys) -> ActiveModel {
         let (ts, bb_map) = wts.bitblast_to_ts();
         let mut ic3_cfg = IC3Config::default();
         ic3_cfg.base = base.cfg.clone();
@@ -143,14 +143,14 @@ impl Cegar {
 pub trait CegarAbstractor: Send {
     fn name(&self) -> &'static str;
 
-    fn abstract_wts(&mut self) -> WlTransys;
+    fn abstract_wts(&mut self) -> WlTranSys;
 
     /// Refines the abstraction to exclude `cex`; `None` when the abstraction has no
     /// refinement for it, in which case the engine continues on the concrete model.
-    fn refine(&mut self, cex: &WlCex) -> Option<WlTransys>;
+    fn refine(&mut self, cex: &WlCex) -> Option<WlTranSys>;
 
     /// The transition system the abstraction was built from.
-    fn concrete_wts(self: Box<Self>) -> WlTransys;
+    fn concrete_wts(self: Box<Self>) -> WlTranSys;
 
     fn proof(&self, proof: WlProof) -> WlProof;
 }

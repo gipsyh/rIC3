@@ -1,18 +1,18 @@
 use crate::{
     gipsat::DagCnfSolver,
-    transys::{Transys, TransysIf, unroll::TransysUnroll},
+    transys::{TranSys, TranSysIf, unroll::TranSysUnroll},
 };
 use giputils::hash::GHashSet;
 use logicrs::{Lit, LitVec, Var, satif::Satif};
 
 pub struct TsLift {
-    _ts: Box<Transys>,
-    uts: TransysUnroll<Transys>,
+    _ts: Box<TranSys>,
+    uts: TranSysUnroll<TranSys>,
     slv: DagCnfSolver,
 }
 
 impl TsLift {
-    pub fn new(uts: TransysUnroll<Transys>) -> Self {
+    pub fn new(uts: TranSysUnroll<TranSys>) -> Self {
         let ts = Box::new(uts.compile());
         let slv = DagCnfSolver::new(&ts.rel);
         Self { _ts: ts, uts, slv }

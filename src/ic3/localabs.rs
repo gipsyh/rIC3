@@ -2,7 +2,7 @@ use super::IC3;
 use crate::{
     BlCex,
     ic3::IC3Config,
-    transys::{Transys, TransysIf, unroll::TransysUnroll},
+    transys::{TranSys, TranSysIf, unroll::TranSysUnroll},
 };
 use giputils::hash::{GHashMap, GHashSet};
 use log::{debug, info};
@@ -11,7 +11,7 @@ use rand::seq::SliceRandom;
 
 pub struct LocalAbs {
     refine: GHashSet<Var>,
-    uts: TransysUnroll<Transys>,
+    uts: TranSysUnroll<TranSys>,
     solver: Box<dyn Satif>,
     kslv: usize,
     opt: GHashMap<Var, Var>,
@@ -20,7 +20,7 @@ pub struct LocalAbs {
 }
 
 impl LocalAbs {
-    pub fn new(ts: &Transys, cfg: &IC3Config) -> Self {
+    pub fn new(ts: &TranSys, cfg: &IC3Config) -> Self {
         let mut refine = GHashSet::new();
         refine.insert(Var::CONST);
         refine.extend(ts.bad.iter().map(|l| l.var()));
@@ -30,7 +30,7 @@ impl LocalAbs {
         if !cfg.abs_trans {
             refine.extend(ts.next.values().map(|l| l.var()));
         }
-        let mut uts = TransysUnroll::new(ts);
+        let mut uts = TranSysUnroll::new(ts);
         if cfg.abs_trans {
             uts.enable_optional_connect();
         }

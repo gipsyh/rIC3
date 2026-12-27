@@ -1,11 +1,11 @@
-use super::{Transys, TransysIf};
+use super::{TranSys, TranSysIf};
 use crate::transys::certify::BlCex;
 use giputils::{hash::GHashMap, ptr::Gptr};
 use logicrs::{Lit, LitMap, LitVec, LitVvec, Var, VarRange, satif::Satif};
 use std::ops::Deref;
 
 #[derive(Debug, Clone)]
-pub struct TransysUnroll<T: TransysIf> {
+pub struct TranSysUnroll<T: TranSysIf> {
     pub ts: Gptr<T>,
     pub num_unroll: usize,
     pub max_var: Var,
@@ -16,7 +16,7 @@ pub struct TransysUnroll<T: TransysIf> {
     pub optcst: Option<Vec<LitVvec>>,
 }
 
-impl<T: TransysIf> Deref for TransysUnroll<T> {
+impl<T: TranSysIf> Deref for TranSysUnroll<T> {
     type Target = T;
 
     #[inline]
@@ -25,7 +25,7 @@ impl<T: TransysIf> Deref for TransysUnroll<T> {
     }
 }
 
-impl<T: TransysIf> TransysUnroll<T> {
+impl<T: TranSysIf> TranSysUnroll<T> {
     pub fn new(ts: &T) -> Self {
         let mut next_map: LitMap<Vec<_>> = LitMap::new();
         next_map.extend_to(ts.max_var());
@@ -250,8 +250,8 @@ impl<T: TransysIf> TransysUnroll<T> {
         cex
     }
 }
-impl TransysUnroll<Transys> {
-    pub fn compile(&self) -> Transys {
+impl TranSysUnroll<TranSys> {
+    pub fn compile(&self) -> TranSys {
         if self.num_unroll == 0 {
             return self.ts.deref().clone();
         }
@@ -283,7 +283,7 @@ impl TransysUnroll<Transys> {
             .collect();
         assert!(self.ts.justice.is_empty());
         let bad = self.lits_next(&self.ts.bad, self.num_unroll).collect();
-        Transys {
+        TranSys {
             input,
             latch: self.ts.latch.clone(),
             next,
@@ -296,7 +296,7 @@ impl TransysUnroll<Transys> {
         }
     }
 
-    pub fn internal_signals(&self) -> Transys {
+    pub fn internal_signals(&self) -> TranSys {
         assert!(self.num_unroll == 1);
         let keep = self.ts.rel.fanouts(self.ts.input());
         let mut rel = self.ts.rel.clone();
@@ -323,7 +323,7 @@ impl TransysUnroll<Transys> {
         // TODO: EXTEND INIT
 
         assert!(self.ts.justice.is_empty());
-        Transys {
+        TranSys {
             input: self.ts.input.clone(),
             latch,
             next,

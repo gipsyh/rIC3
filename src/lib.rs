@@ -23,12 +23,12 @@ use crate::{
     config::{EngineConfig, EngineConfigBase},
     tracer::{ExtractorIf, Tracer, TracerIf},
     transys::{
-        Transys,
+        TranSys,
         certify::{BlCex, BlProof},
     },
     utils::EngineCtrl,
     wltransys::{
-        WlTransys,
+        WlTranSys,
         cert::{WlCex, WlProof},
     },
 };
@@ -232,7 +232,7 @@ pub trait Engine: Send + Deref<Target = EngineBase> + DerefMut {
 
 pub fn create_bl_engine(
     cfg: EngineConfig,
-    ts: Transys,
+    ts: TranSys,
     sym: logicrs::VarSymbols,
 ) -> Box<dyn Engine> {
     match cfg {
@@ -245,7 +245,7 @@ pub fn create_bl_engine(
     }
 }
 
-pub fn create_wl_engine(cfg: EngineConfig, ts: WlTransys) -> Box<dyn Engine> {
+pub fn create_wl_engine(cfg: EngineConfig, ts: WlTranSys) -> Box<dyn Engine> {
     match cfg {
         EngineConfig::WlBMC(cfg) => Box::new(wlbmc::WlBMC::new(cfg, ts)),
         EngineConfig::WlKind(cfg) => Box::new(wlkind::WlKind::new(cfg, ts)),

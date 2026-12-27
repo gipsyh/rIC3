@@ -19,8 +19,8 @@ use clap::Subcommand;
 use giputils::{file::remove_if_exists, logger::with_log_level};
 use log::LevelFilter;
 use rIC3::{
-    transys::{Transys, certify::Restore},
-    wltransys::{WlTransys, bitblast::BitblastMap, symbol::WlTsSymbol},
+    transys::{TranSys, certify::Restore},
+    wltransys::{WlTranSys, bitblast::BitblastMap, symbol::WlTsSymbol},
 };
 use ratatui::crossterm::style::Stylize;
 use std::{collections::HashSet, fs};
@@ -80,15 +80,15 @@ impl Ric3Proj {
 pub struct CIll {
     rp: Ric3Proj,
     #[allow(unused)]
-    wts: WlTransys,
+    wts: WlTranSys,
     wsym: WlTsSymbol,
     #[allow(unused)]
-    ots: Transys,
-    ts: Transys,
+    ots: TranSys,
+    ts: TranSys,
     bb_map: BitblastMap,
     ts_rst: Restore,
     #[allow(unused)]
-    dut_wts: WlTransys,
+    dut_wts: WlTranSys,
     #[allow(unused)]
     dut_wsym: WlTsSymbol,
 }

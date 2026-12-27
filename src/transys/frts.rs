@@ -1,7 +1,7 @@
 use crate::{
     config::PreprocConfig,
     gipsat::DagCnfSolver,
-    transys::{Transys, TransysIf, certify::Restore},
+    transys::{TranSys, TranSysIf, certify::Restore},
 };
 use giputils::hash::GHashMap;
 use log::{debug, info, trace};
@@ -12,7 +12,7 @@ use std::time::Instant;
 #[allow(unused)]
 pub struct FrTs {
     cfg: PreprocConfig,
-    ts: Transys,
+    ts: TranSys,
     candidate: VarMap<Vec<Lit>>,
     map: VarLMap,
     eqc: VarVMap,
@@ -22,7 +22,7 @@ pub struct FrTs {
 }
 
 impl FrTs {
-    pub fn new(mut ts: Transys, cfg: &PreprocConfig, mut rst: Restore) -> Self {
+    pub fn new(mut ts: TranSys, cfg: &PreprocConfig, mut rst: Restore) -> Self {
         ts.topsort(&mut rst);
         let sim = ts.rel.simulation(1000);
         let solver = DagCnfSolver::new(&ts.rel);
@@ -62,7 +62,7 @@ impl FrTs {
         }
     }
 
-    pub fn fr(mut self) -> (Transys, Restore) {
+    pub fn fr(mut self) -> (TranSys, Restore) {
         let start = Instant::now();
         let before = self.ts.max_var();
         let mut replace = VarLMap::new();

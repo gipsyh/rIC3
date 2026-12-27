@@ -1,4 +1,4 @@
-use crate::transys::TransysCtx;
+use crate::transys::TranSysCtx;
 use logicrs::{Lit, LitVec, Var, VarMap};
 use std::{cmp::Ordering, ops::MulAssign};
 
@@ -9,7 +9,7 @@ pub struct Activity {
 }
 
 impl Activity {
-    pub fn new(ts: &TransysCtx) -> Self {
+    pub fn new(ts: &TranSysCtx) -> Self {
         let mut activity = VarMap::new();
         activity.extend_to(ts.max_latch);
         Self {

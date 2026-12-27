@@ -6,8 +6,8 @@ use crate::{
 };
 
 /// Two-bit counter from zero; bad when equal to `bad`.
-fn counter(bad: usize) -> Transys {
-    let mut ts = Transys::new();
+fn counter(bad: usize) -> TranSys {
+    let mut ts = TranSys::new();
     let lo = ts.new_var();
     let hi = ts.new_var();
     let next_hi = ts.rel.new_xor(lo.lit(), hi.lit());
@@ -22,15 +22,15 @@ fn counter(bad: usize) -> Transys {
 }
 
 /// Latch stuck at zero, bad when set; the property is inductive.
-fn stuck_latch() -> Transys {
-    let mut ts = Transys::new();
+fn stuck_latch() -> TranSys {
+    let mut ts = TranSys::new();
     let latch = ts.new_var();
     ts.add_latch(latch, Some(Lit::FALSE), latch.lit());
     ts.bad.push(latch.lit());
     ts
 }
 
-fn ic3(end: usize, pred_prop: bool, ts: Transys) -> IC3 {
+fn ic3(end: usize, pred_prop: bool, ts: TranSys) -> IC3 {
     let mut cfg = IC3Config::default();
     cfg.end = end;
     cfg.pred_prop = pred_prop;

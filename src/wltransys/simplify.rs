@@ -1,4 +1,4 @@
-use super::WlTransys;
+use super::WlTranSys;
 use crate::wltransys::transform::{
     WlExtTermMergeTf, WlInnTermMapTf, WlKeepTf, WlTransform, WlTransformStack,
 };
@@ -10,7 +10,7 @@ use logicrs::{
 };
 use std::{mem::take, ops::Deref};
 
-impl WlTransys {
+impl WlTranSys {
     pub fn term_apply(&mut self, r: impl Fn(&Term) -> Option<Term>) -> GHashMap<Term, Term> {
         let mut map = GHashMap::new();
         for input in self.input.iter_mut() {
@@ -90,7 +90,7 @@ pub trait WlTsSimpPass {
 
     fn apply<'a>(
         ctx: &mut WlTsSimpCtx,
-        wts: &mut WlTransys,
+        wts: &mut WlTranSys,
         args: Self::PassArgs<'a>,
     ) -> Option<Self::WlTransform>;
 }
@@ -108,7 +108,7 @@ impl WlTsSimpPass for ResetToInitPass {
 
     fn apply<'a>(
         _ctx: &mut WlTsSimpCtx,
-        wts: &mut WlTransys,
+        wts: &mut WlTranSys,
         (rst, polarity): Self::PassArgs<'a>,
     ) -> Option<Self::WlTransform> {
         if !rst.is_var() || !rst.sort().is_bool() || !wts.input.iter().any(|i| i == &rst) {
@@ -176,7 +176,7 @@ impl WlTsSimpPass for CoiPass {
 
     fn apply<'a>(
         ctx: &mut WlTsSimpCtx,
-        wts: &mut WlTransys,
+        wts: &mut WlTranSys,
         _args: Self::PassArgs<'a>,
     ) -> Option<Self::WlTransform> {
         let mut queue: Vec<_> = wts
@@ -232,7 +232,7 @@ impl WlTsSimpPass for InnTermSimpPass {
 
     fn apply<'a>(
         ctx: &mut WlTsSimpCtx,
-        wts: &mut WlTransys,
+        wts: &mut WlTranSys,
         opt: Self::PassArgs<'a>,
     ) -> Option<Self::WlTransform> {
         let mut map = GHashMap::new();
@@ -272,7 +272,7 @@ impl WlTsSimpPass for ConstraintInputPass {
 
     fn apply<'a>(
         ctx: &mut WlTsSimpCtx,
-        wts: &mut WlTransys,
+        wts: &mut WlTranSys,
         _args: Self::PassArgs<'a>,
     ) -> Option<WlTransformStack> {
         let inputs: GHashSet<_> = wts.input.iter().cloned().collect();

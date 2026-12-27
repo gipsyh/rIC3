@@ -9,7 +9,7 @@ use rIC3::{
     frontend::{Frontend, certificate_check, frontend_from_model},
     portfolio::Portfolio,
     tracer::{CertTracerIf, LogTracer, StateTracerIf, TracerIf},
-    transys::TransysIf,
+    transys::TranSysIf,
     ui::UiRenderer,
     utils::install_interrupt_handler,
 };

@@ -1,4 +1,4 @@
-use crate::wltransys::WlTransys;
+use crate::wltransys::WlTranSys;
 use derive_more::{Deref, DerefMut};
 use giputils::hash::{GHashMap, GHashSet};
 use logicrs::fol::{Term, TermValue, Value};
@@ -86,7 +86,7 @@ impl WlCex {
 pub struct WlProof {
     #[deref]
     #[deref_mut]
-    pub proof: WlTransys,
+    pub proof: WlTranSys,
     pub prop: usize,
 }
 

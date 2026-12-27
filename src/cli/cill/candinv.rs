@@ -4,13 +4,13 @@ use giputils::file::recreate_dir;
 use rIC3::frontend::{Frontend, btor::BtorFrontend};
 use rIC3::wltransys::symbol::link_wts_by_symbol;
 use rIC3::wltransys::transform::WlTransform;
-use rIC3::wltransys::{WlTransys, symbol::WlTsSymbol};
+use rIC3::wltransys::{WlTranSys, symbol::WlTsSymbol};
 
 pub fn link_candinv(
-    core_wts: &WlTransys,
+    core_wts: &WlTranSys,
     core_wsym: &WlTsSymbol,
     candinv_bf: &mut BtorFrontend,
-) -> anyhow::Result<(WlTransys, WlTsSymbol)> {
+) -> anyhow::Result<(WlTranSys, WlTsSymbol)> {
     let (mut candinv_wts, mut candinv_wsym) = candinv_bf.wts();
     let candinv_tf = candinv_wts.simplify(&mut vec![]);
     candinv_tf.trans_sym(&mut candinv_wsym);

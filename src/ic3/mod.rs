@@ -2,10 +2,10 @@ use crate::{
     BlCex, BlProof, Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState,
     MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
-    gipsat::{SolverStatistic, TransysSolver},
+    gipsat::{SolverStatistic, TranSysSolver},
     ic3::{block::BlockResult, localabs::LocalAbs, predprop::PredProp},
     transys::{
-        Transys, TransysCtx, TransysIf, certify::Restore, lift::TsLift, unroll::TransysUnroll,
+        TranSys, TranSysCtx, TranSysIf, certify::Restore, lift::TsLift, unroll::TranSysUnroll,
     },
     ui::UiRenderer,
 };
@@ -164,12 +164,12 @@ pub struct IC3 {
     #[deref_mut]
     pub base: EngineBase,
     cfg: IC3Config,
-    ts: Grc<Transys>,
+    ts: Grc<TranSys>,
     #[allow(unused)]
     symbols: VarSymbols,
-    tsctx: Grc<TransysCtx>,
-    solvers: Vec<TransysSolver>,
-    inf_solver: TransysSolver,
+    tsctx: Grc<TranSysCtx>,
+    solvers: Vec<TranSysSolver>,
+    inf_solver: TranSysSolver,
     ts_top_lv: VarMap<usize>,
     lift: TsLift,
     frame: Frames,
@@ -177,7 +177,7 @@ pub struct IC3 {
     activity: Activity,
     statistic: Statistic,
     localabs: LocalAbs,
-    ots: Transys,
+    ots: TranSys,
     rst: Restore,
     auxiliary_var: Vec<Var>,
     predprop: Option<PredProp>,
@@ -259,7 +259,7 @@ impl IC3 {
 }
 
 impl IC3 {
-    pub fn new(cfg: IC3Config, mut ts: Transys, symbols: VarSymbols) -> Self {
+    pub fn new(cfg: IC3Config, mut ts: TranSys, symbols: VarSymbols) -> Self {
         cfg.validate(ts.num_prop());
         let ots = ts.clone();
         let mut rst = Restore::new(&ts);
@@ -270,13 +270,13 @@ impl IC3 {
         ts.remove_gate_init(&mut rst);
         let ts_top_lv = ts.rel.level();
         if cfg.inn {
-            let mut u = TransysUnroll::new(&ts);
+            let mut u = TranSysUnroll::new(&ts);
             u.unroll();
             ts = u.internal_signals();
         }
         let ts = Grc::new(ts);
         let predprop = if cfg.pred_prop {
-            let mut uts = TransysUnroll::new(ts.deref());
+            let mut uts = TranSysUnroll::new(ts.deref());
             uts.unroll();
             Some(PredProp::new(uts))
         } else {
@@ -285,8 +285,8 @@ impl IC3 {
         let tsctx = Grc::new(ts.ctx());
         let activity = Activity::new(&tsctx);
         let frame = Frames::new(&tsctx);
-        let inf_solver = TransysSolver::new(&tsctx);
-        let lift = TsLift::new(TransysUnroll::new(&ts));
+        let inf_solver = TranSysSolver::new(&tsctx);
+        let lift = TsLift::new(TranSysUnroll::new(&ts));
         let localabs = LocalAbs::new(&ts, &cfg);
         let mab = mab::CtxMab::new(cfg.mab_alpha, cfg.mab_lambda);
         let base = EngineBase::new(ots.num_prop(), cfg.base.clone());

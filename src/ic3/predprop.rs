@@ -1,7 +1,7 @@
 use crate::{
-    gipsat::TransysSolver,
+    gipsat::TranSysSolver,
     ic3::{IC3, proofoblig::ProofObligation},
-    transys::{Transys, lift::TsLift, unroll::TransysUnroll},
+    transys::{TranSys, lift::TsLift, unroll::TranSysUnroll},
 };
 use giputils::ptr::Grc;
 use log::info;
@@ -10,17 +10,17 @@ use rand::seq::SliceRandom;
 use std::time::Instant;
 
 pub struct PredProp {
-    bts: Transys,
-    slv: TransysSolver,
+    bts: TranSys,
+    slv: TranSysSolver,
     lift: TsLift,
 }
 
 impl PredProp {
-    pub fn new(uts: TransysUnroll<Transys>) -> Self {
+    pub fn new(uts: TranSysUnroll<TranSys>) -> Self {
         let mut bts = uts.compile();
         bts.constraint
             .extend(uts.bad.iter().chain(&uts.output).map(|&b| !b));
-        let slv = TransysSolver::new(&Grc::new(bts.ctx()));
+        let slv = TranSysSolver::new(&Grc::new(bts.ctx()));
         let lift = TsLift::new(uts);
         Self { bts, slv, lift }
     }
@@ -30,7 +30,7 @@ impl PredProp {
     }
 
     pub fn extend<'a>(&'a mut self, lemmas: impl IntoIterator<Item = &'a LitVec>) {
-        self.slv = TransysSolver::new(&Grc::new(self.bts.ctx()));
+        self.slv = TranSysSolver::new(&Grc::new(self.bts.ctx()));
         for l in lemmas.into_iter() {
             self.slv.add_clause(&!l);
         }
@@ -44,7 +44,7 @@ impl IC3 {
             return true;
         }
         assert!(self.tsctx.bad.len() == 1);
-        let mut slv = TransysSolver::new(&self.tsctx);
+        let mut slv = TranSysSolver::new(&self.tsctx);
         for init in self.tsctx.init.clone() {
             slv.add_clause(&init);
         }
@@ -65,8 +65,8 @@ impl IC3 {
             self.tsctx.constraint.push(!b);
             ts.constraint.push(!b);
         }
-        self.lift = TsLift::new(TransysUnroll::new(&self.ts));
-        self.inf_solver = TransysSolver::new(&self.tsctx);
+        self.lift = TsLift::new(TranSysUnroll::new(&self.ts));
+        self.inf_solver = TranSysSolver::new(&self.tsctx);
         true
     }
 

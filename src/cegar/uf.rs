@@ -1,5 +1,5 @@
 use super::CegarAbstractor;
-use crate::wltransys::WlTransys;
+use crate::wltransys::WlTranSys;
 use crate::{WlCex, WlProof};
 use giputils::hash::GHashMap;
 use log::info;
@@ -7,7 +7,7 @@ use logicrs::fol::{FolOp, Sort, Term, TermType};
 use std::{mem::take, ops::Deref};
 
 pub struct UfAbstraction {
-    pub wts: WlTransys,
+    pub wts: WlTranSys,
     pub output_subst: GHashMap<Term, Term>,
     pub stats: UfStats,
 }
@@ -43,13 +43,13 @@ pub struct UfAbstractor {
 }
 
 pub struct Uf {
-    origin: WlTransys,
+    origin: WlTranSys,
     output_subst: GHashMap<Term, Term>,
     stats: UfStats,
 }
 
 impl Uf {
-    pub fn new(origin: WlTransys) -> Self {
+    pub fn new(origin: WlTranSys) -> Self {
         Self {
             origin,
             output_subst: GHashMap::new(),
@@ -94,7 +94,7 @@ impl CegarAbstractor for Uf {
         "uf"
     }
 
-    fn abstract_wts(&mut self) -> WlTransys {
+    fn abstract_wts(&mut self) -> WlTranSys {
         let mut abstractor = UfAbstractor::new();
         let result = abstractor.abstract_transys(self.origin.clone());
         info!(
@@ -106,11 +106,11 @@ impl CegarAbstractor for Uf {
         result.wts
     }
 
-    fn refine(&mut self, _cex: &WlCex) -> Option<WlTransys> {
+    fn refine(&mut self, _cex: &WlCex) -> Option<WlTranSys> {
         None
     }
 
-    fn concrete_wts(self: Box<Self>) -> WlTransys {
+    fn concrete_wts(self: Box<Self>) -> WlTranSys {
         self.origin
     }
 
@@ -130,7 +130,7 @@ impl UfAbstractor {
         }
     }
 
-    pub fn abstract_transys(&mut self, mut wts: WlTransys) -> UfAbstraction {
+    pub fn abstract_transys(&mut self, mut wts: WlTranSys) -> UfAbstraction {
         for init in wts.init.values_mut() {
             *init = self.abstract_term(init);
         }
@@ -209,7 +209,7 @@ impl UfAbstractor {
         output
     }
 
-    fn add_history(&mut self, wts: &mut WlTransys) {
+    fn add_history(&mut self, wts: &mut WlTranSys) {
         for app in self.apps.iter_mut() {
             let valid = Term::new_var(Sort::bool());
             wts.add_latch(

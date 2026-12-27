@@ -4,9 +4,9 @@ use logicrs::{Lit, LitVec, LitVvec, Var, VarRange, satif::Satif};
 use rIC3::{
     Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState, MpMcResult,
     transys::{
-        Transys, TransysIf,
+        TranSys, TranSysIf,
         certify::{BlCex, BlProof, Restore},
-        unroll::TransysUnroll,
+        unroll::TranSysUnroll,
     },
 };
 
@@ -15,21 +15,21 @@ pub struct CIllKind {
     #[deref]
     #[deref_mut]
     pub base: EngineBase,
-    uts: TransysUnroll<Transys>,
-    _ts: Box<Transys>,
+    uts: TranSysUnroll<TranSys>,
+    _ts: Box<TranSys>,
     solver: Box<dyn Satif>,
     slv_trans_k: usize,
     slv_bad_k: usize,
     local_cst: LitVvec,
     wit_assume: Option<BlCex>,
-    ots: Transys,
+    ots: TranSys,
     rst: Restore,
 }
 
 impl CIllKind {
     pub fn new(
         prop: usize,
-        mut ts: Transys,
+        mut ts: TranSys,
         local_cst: LitVvec,
         wit_assume: Option<BlCex>,
     ) -> Self {
@@ -38,7 +38,7 @@ impl CIllKind {
         ts.filter_props(&[prop], true, &mut rst);
         let ts = Box::new(ts);
         assert!(!ts.has_gate_init());
-        let mut uts = TransysUnroll::new(ts.deref());
+        let mut uts = TranSysUnroll::new(ts.deref());
         uts.enable_simple_path();
         let solver: Box<dyn Satif> = Box::new(kissat::Kissat::new());
         Self {

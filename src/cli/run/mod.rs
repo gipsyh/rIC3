@@ -13,7 +13,7 @@ use rIC3::{
         StateChannelTracerRx, WitnessChannelTracerRx, state_channel_tracer, witness_channel_tracer,
     },
     utils::{InterruptHandle, install_interrupt_handler},
-    wltransys::{WlTransys, symbol::WlTsSymbol},
+    wltransys::{WlTranSys, symbol::WlTsSymbol},
 };
 use std::{
     fs::{self, File},
@@ -63,7 +63,7 @@ pub(crate) struct PropMcState {
 }
 
 impl PropMcState {
-    pub(crate) fn default_from_wts(wts: &WlTransys, symbols: &WlTsSymbol) -> Vec<Self> {
+    pub(crate) fn default_from_wts(wts: &WlTranSys, symbols: &WlTsSymbol) -> Vec<Self> {
         (0..wts.bad.len())
             .map(|id| PropMcState {
                 id,
@@ -80,7 +80,7 @@ impl PropMcState {
     }
 
     pub(crate) fn from_cached_res(
-        wts: &WlTransys,
+        wts: &WlTranSys,
         symbols: &WlTsSymbol,
         cached: Vec<PropMcInfo>,
     ) -> Vec<Self> {

@@ -2,7 +2,7 @@ use crate::{
     BlCex, Engine, EngineBase, McBlCertificate, McCertificate, McResult, McState, MpMcResult,
     config::{EngineConfig, EngineConfigBase, PreprocConfig},
     tracer::ExtractorIf,
-    transys::{Transys, TransysIf, certify::Restore, nodep::NoDepTransys, unroll::TransysUnroll},
+    transys::{TranSys, TranSysIf, certify::Restore, nodep::NoDepTranSys, unroll::TranSysUnroll},
     utils::EngineCtrl,
 };
 use clap::{Args, Parser};
@@ -60,8 +60,8 @@ pub struct BMC {
     #[deref]
     #[deref_mut]
     pub base: EngineBase,
-    _ts: Box<NoDepTransys>,
-    uts: TransysUnroll<NoDepTransys>,
+    _ts: Box<NoDepTranSys>,
+    uts: TranSysUnroll<NoDepTranSys>,
     cfg: BMCConfig,
     solver: Box<dyn Satif>,
     solver_k: usize,
@@ -90,7 +90,7 @@ impl TerminateCtrl for BmcCtrl {
 }
 
 impl BMC {
-    pub fn new(cfg: BMCConfig, mut ts: Transys) -> Self {
+    pub fn new(cfg: BMCConfig, mut ts: TranSys) -> Self {
         cfg.validate(ts.num_prop());
         let num_prop = ts.num_prop();
         let mut rng = StdRng::seed_from_u64(cfg.rseed);
@@ -103,7 +103,7 @@ impl BMC {
         //     ts.simplify(&mut rst);
         // }
         let ts = Box::new(ts);
-        let uts = TransysUnroll::new(ts.deref());
+        let uts = TranSysUnroll::new(ts.deref());
         let mut solver: Box<dyn Satif> = if cfg.kissat {
             Box::new(kissat::Kissat::new())
         } else {

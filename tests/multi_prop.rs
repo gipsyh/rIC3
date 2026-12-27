@@ -11,7 +11,7 @@ use rIC3::{
     polynexus::PolyNexus,
     tracer::state_channel_tracer,
     transys::{
-        Transys, TransysIf,
+        TranSys, TranSysIf,
         certify::{BlCex, BlProof, Restore},
     },
     wlbmc::WlBMC,
@@ -241,7 +241,7 @@ fn engine_trait_support_multi_prop_flags() {
 
 #[test]
 fn transys_filter_props_maintains_restore_mappings() {
-    let mut ts = Transys::new();
+    let mut ts = TranSys::new();
     let v0 = ts.new_var().lit();
     let v1 = ts.new_var().lit();
     let v2 = ts.new_var().lit();
@@ -298,7 +298,7 @@ fn transys_filter_props_maintains_restore_mappings() {
 
 #[test]
 fn single_prop_engines_trace_input_prop_id() {
-    let mut ts = Transys::new();
+    let mut ts = TranSys::new();
     let v = ts.new_var();
     ts.add_latch(v, Some(Lit::FALSE), v.lit());
     ts.bad.extend([v.lit(), !v.lit()]);

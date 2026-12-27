@@ -1,9 +1,9 @@
-use crate::transys::Transys;
+use crate::transys::TranSys;
 use giputils::hash::GHashSet;
 use log::info;
 use logicrs::{LitOrdVec, LitVec, LitVvec, Var, VarMap, VarRange, VarVMap};
 
-impl Transys {
+impl TranSys {
     pub fn refactor(&self, rst: &mut VarVMap) -> Self {
         let (mut rel, m) = self.rel.topsort();
         let o = rel.num_clause();

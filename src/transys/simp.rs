@@ -1,4 +1,4 @@
-use super::{Transys, TransysIf};
+use super::{TranSys, TranSysIf};
 use crate::{
     config::PreprocConfig,
     transys::{certify::Restore, frts::FrTs, scorr::Scorr},
@@ -7,7 +7,7 @@ use giputils::hash::GHashSet;
 use log::{debug, info};
 use logicrs::{Lit, Var, VarRange};
 
-impl Transys {
+impl TranSys {
     pub fn coi_refine(&mut self, rst: &mut Restore) {
         let mut mark = GHashSet::new();
         let mut queue = Vec::new();
@@ -126,7 +126,7 @@ impl Transys {
     }
 }
 
-impl Transys {
+impl TranSys {
     /// Preprocess the transition system in place. Takes `self` by value so the
     /// original copy is released as we go, instead of being cloned and then
     /// kept alive alongside the clone for the whole preprocessing pass.

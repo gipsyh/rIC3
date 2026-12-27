@@ -6,7 +6,7 @@ use crate::{
     ic3::{IC3, IC3Config},
     polynexus::schd::Scheduler,
     tracer::witness_channel_tracer,
-    transys::{Transys, TransysIf, certify::Restore},
+    transys::{TranSys, TranSysIf, certify::Restore},
     utils::{StateIpcRx, StateIpcTx},
 };
 use clap::Args;
@@ -71,13 +71,13 @@ pub struct PolyNexus {
     pub base: EngineBase,
     #[allow(unused)]
     cfg: PolyNexusConfig,
-    ots: Transys,
-    ts: Transys,
+    ots: TranSys,
+    ts: TranSys,
     rst: Restore,
 }
 
 impl PolyNexus {
-    pub fn new(cfg: PolyNexusConfig, ts: Transys, results: MpMcResult) -> Self {
+    pub fn new(cfg: PolyNexusConfig, ts: TranSys, results: MpMcResult) -> Self {
         cfg.validate(ts.num_prop());
         let ots = ts.clone();
         let rst = Restore::new(&ts);
@@ -107,7 +107,7 @@ impl PolyNexus {
     fn spawn_worker(
         prop: usize,
         cfg: IC3Config,
-        ts: &Transys,
+        ts: &TranSys,
         need_cert: bool,
         state_recv: &mut IpcReceiverSet,
         done_recv: &mut IpcReceiverSet,
@@ -142,7 +142,7 @@ impl PolyNexus {
     fn run_worker(
         prop: usize,
         cfg: IC3Config,
-        ts: &Transys,
+        ts: &TranSys,
         need_cert: bool,
         state_tx: StateIpcTx,
         done_tx: WorkerDoneTx,

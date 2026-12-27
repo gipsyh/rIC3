@@ -1,7 +1,7 @@
 use super::Frontend;
 use crate::{
     McBlCertificate,
-    transys::{Transys, TransysIf},
+    transys::{TranSys, TranSysIf},
 };
 use aig::Aig;
 use giputils::{
@@ -12,8 +12,8 @@ use log::{debug, error, warn};
 use logicrs::{Lbool, Lit, LitVec, Var, VarSymbols};
 use std::{fmt::Display, path::Path, process::Command};
 
-impl From<&Transys> for Aig {
-    fn from(ts: &Transys) -> Self {
+impl From<&TranSys> for Aig {
+    fn from(ts: &TranSys) -> Self {
         let mut aig = Aig::new();
         let mut map = GHashMap::new();
         map.insert(Var::CONST, Lit::from(Var::CONST));
@@ -63,8 +63,8 @@ impl From<&Transys> for Aig {
     }
 }
 
-impl Transys {
-    pub fn from_aig(aig: &Aig, compact: bool) -> Transys {
+impl TranSys {
+    pub fn from_aig(aig: &Aig, compact: bool) -> TranSys {
         let input: Vec<Var> = aig.inputs.clone();
         let mut latch = Vec::new();
         let mut next = GHashMap::new();
@@ -86,7 +86,7 @@ impl Transys {
             .unwrap_or_default();
         justice.extend(aig.fairness.iter().copied());
         let rel = aig.cnf(compact);
-        Transys {
+        TranSys {
             input,
             latch,
             next,
@@ -99,7 +99,7 @@ impl Transys {
         }
     }
 
-    fn from_aig_compact(aig: &Aig) -> (Transys, Gvec<Var>) {
+    fn from_aig_compact(aig: &Aig) -> (TranSys, Gvec<Var>) {
         let (rel, map) = aig.cnf_compact();
         let map_var = |v: Var| {
             let mapped = map[*v];
@@ -128,7 +128,7 @@ impl Transys {
             .unwrap_or_default();
         justice.extend(aig.fairness.iter().copied().map(map_lit));
         (
-            Transys {
+            TranSys {
                 input,
                 latch,
                 next,
@@ -145,7 +145,7 @@ impl Transys {
 }
 
 pub struct AigFrontend {
-    ts: Transys,
+    ts: TranSys,
     ts_symbols: VarSymbols,
     original_vars: Vec<Var>,
 }
@@ -177,7 +177,7 @@ impl AigFrontend {
             aig.fairness.clear();
         }
         aig.comb_simplify();
-        let (ts, map) = Transys::from_aig_compact(&aig);
+        let (ts, map) = TranSys::from_aig_compact(&aig);
         let ts_symbols = VarSymbols::new();
         let mut original_vars = vec![Var::CONST; ts.rel.num_var()];
         for (original, &new) in map.iter().enumerate() {
@@ -203,7 +203,7 @@ impl AigFrontend {
 }
 
 impl Frontend for AigFrontend {
-    fn ts(&mut self) -> (Transys, VarSymbols) {
+    fn ts(&mut self) -> (TranSys, VarSymbols) {
         (self.ts.clone(), self.ts_symbols.clone())
     }
 

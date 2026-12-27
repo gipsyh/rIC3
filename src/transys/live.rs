@@ -1,10 +1,10 @@
-use super::Transys;
-use crate::transys::TransysIf;
+use super::TranSys;
+use crate::transys::TranSysIf;
 use log::warn;
 use logicrs::{Lit, LitVec, VarVMap};
 use std::{iter::once, mem::take};
 
-impl Transys {
+impl TranSys {
     pub fn l2s(&self) -> Self {
         let mut l2s = self.clone();
         let mut nls = Vec::new();

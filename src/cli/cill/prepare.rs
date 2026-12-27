@@ -17,9 +17,9 @@ use rIC3::{
     Engine,
     frontend::{Frontend, btor::BtorFrontend},
     ic3::{IC3, IC3Config},
-    transys::{TransysIf, certify::Restore},
+    transys::{TranSysIf, certify::Restore},
     wltransys::{
-        WlTransys,
+        WlTranSys,
         symbol::WlTsSymbol,
         transform::{WlTransform, WlTransformStack},
     },
@@ -60,7 +60,7 @@ pub fn cill_prepare(rcfg: &Ric3Config, rp: &Ric3Proj) -> anyhow::Result<()> {
 fn preprocess(
     _rcfg: &Ric3Config,
     rp: &Ric3Proj,
-    wts: &mut WlTransys,
+    wts: &mut WlTranSys,
     wsym: &mut WlTsSymbol,
 ) -> anyhow::Result<()> {
     let mut tf = WlTransformStack::new();
